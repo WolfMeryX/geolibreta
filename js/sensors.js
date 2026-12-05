@@ -9,6 +9,10 @@ let lastAbsTs = 0, iosOffset = null;
 export const needsPermission = () => typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function';
 
 let listening = false;
+// Android (Chromium) solo avisa cuando la orientación cambia más de 0,1°: con el teléfono inmóvil, por ejemplo
+// apoyado en el afloramiento, no llegan eventos nuevos y la última lectura sigue siendo la correcta. Por eso
+// las lecturas no vencen por tiempo; solo se descartan si la app pasa a segundo plano (el teléfono pudo moverse).
+document.addEventListener('visibilitychange', () => { if (document.hidden) buf.length = 0; });
 export async function startOrientation() {
   if (ori.status === 'on') return ori.status;
   if (typeof DeviceOrientationEvent === 'undefined') return setStatus('unsupported');
@@ -94,6 +98,13 @@ export function lineFromY(y, decl = 0) {
   let [e, n, u] = y;
   if (u > 0) { e = -e; n = -n; u = -u; }
   return { trend: norm360(Math.atan2(e, n) * DEG + decl), plunge: Math.asin(Math.min(1, -u)) * DEG };
+}
+// Rumbo del teléfono, para la brújula de referencia de Medir: el borde superior si está tendido y la cámara
+// trasera si está parado; entre medio los dos apuntan al mismo lado y se suman, así que no hay saltos.
+export function phoneHeading(y, z, decl = 0) {
+  const e = y[0] - z[0], n = y[1] - z[1];
+  if (Math.hypot(e, n) < 0.3) return null;
+  return norm360(Math.atan2(e, n) * DEG + decl);
 }
 // Dirección a la que apunta la cámara trasera
 export function cameraAzimuth(z, decl = 0) {

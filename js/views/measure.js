@@ -1,9 +1,9 @@
 import * as db from '../db.js';
 import { S, typeById, visibleTypes, saveSettings, setActiveStop, nextStructureNum, deleteStructure } from '../state.js';
-import { h, icon, field, chipGroup, segmented, sheet, toast, vibrate, attrsEditor } from '../ui.js';
+import { h, s, icon, field, chipGroup, segmented, sheet, toast, vibrate, attrsEditor } from '../ui.js';
 import { fmtPlane, fmtPlaneAlt, fmtLine, parsePlane, parseLine, PLANE_FORMATS, p3, SENSE_LABEL, structValue } from '../fmt.js';
 import { norm360, faultKinematics, lineOffPlane, vecLine, angle } from '../sg.js';
-import { startOrientation, onOrientationStatus, ori, reading, planeFromZ, lineFromY, needsPermission } from '../sensors.js';
+import { startOrientation, onOrientationStatus, ori, reading, planeFromZ, lineFromY, needsPermission, phoneHeading } from '../sensors.js';
 import { freshFix } from '../gps.js';
 import { haversine } from '../geo.js';
 import { stereoPlot } from '../stereonet.js';
@@ -201,6 +201,26 @@ export async function viewMeasure() {
   const stabFill = h('i');
   const stab = h('div', { class: 'm-stab', title: 'Estabilidad' }, stabFill);
   const stabTxt = h('span', { class: 'muted small' });
+  // Brújula de referencia: dónde queda el norte respecto del teléfono. Solo orienta; no se guarda con la medición.
+  const rose = s('g', null,
+    s('circle', { cx: 24, cy: 24, r: 21, fill: 'none', stroke: 'currentColor', 'stroke-opacity': 0.35, 'stroke-width': 1.5 }),
+    ...[45, 90, 135, 180, 225, 270, 315].map(a => s('line', { x1: 24, y1: 3.5, x2: 24, y2: a % 90 ? 6.5 : 8, stroke: 'currentColor', 'stroke-opacity': a % 90 ? 0.35 : 0.6, 'stroke-width': 1.3, transform: `rotate(${a} 24 24)` })),
+    s('text', { x: 24, y: 8.6, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 8.5, 'font-weight': 800, fill: '#dc2626' }, 'N'),
+    s('path', { d: 'M24 13 L27 24 L21 24 Z', fill: '#dc2626' }),
+    s('path', { d: 'M24 37 L27 24 L21 24 Z', fill: 'currentColor', 'fill-opacity': 0.35 }),
+    s('circle', { cx: 24, cy: 24, r: 1.8, fill: 'currentColor' }));
+  const roseVal = h('b');
+  const compass = h('div', { class: 'm-compass off', title: 'Brújula de referencia: muestra el norte respecto del teléfono. No se guarda con la medición.' },
+    s('svg', { viewBox: '0 0 48 48', 'aria-hidden': 'true' }, rose),
+    h('span', { class: 'm-compass-txt' }, roseVal, h('small', { class: 'muted' }, 'rumbo del teléfono')));
+  const DIR8 = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  function drawCompass() {
+    const r = reading(250);
+    const hd = r && r.absolute ? phoneHeading(r.y, r.z, decl) : null;
+    compass.classList.toggle('off', hd == null);
+    rose.setAttribute('transform', `rotate(${hd == null ? 0 : -hd} 24 24)`);
+    roseVal.textContent = hd == null ? 'sin norte' : `${p3(hd)}° ${DIR8[Math.round(hd / 45) % 8]}`;
+  }
   const mini = h('div', { class: 'm-mini' });
   const sensorBox = h('div', { class: 'm-sensor' });
   const distBox = h('div');
@@ -268,9 +288,10 @@ export async function viewMeasure() {
 
   function tick() {
     tickN++;
+    drawCompass();
     const r = held || reading(S.settings.avgMs);
     if (tickN % 8 === 1) { drawSensor(); drawDistance(); }
-    if (!r || r.age > 3000 && !held) { big.textContent = '—'; sub.textContent = ''; stabFill.style.width = '0%'; stabTxt.textContent = ''; return; }
+    if (!r) { big.textContent = '—'; sub.textContent = ''; stabFill.style.width = '0%'; stabTxt.textContent = ''; return; }
     let layers = structureLayers(recent, { planesAs: 'gc' }).map(l => ({ ...l, opacity: 0.3 }));
     if (lineMode()) {
       const l = lineFromY(r.y, decl);
@@ -342,7 +363,7 @@ export async function viewMeasure() {
     h('div', { class: 'm-top' }, stopChip, h('a', { class: 'btn sm', href: '#/stop/new?ret=measure' }, icon('plus', 16), 'Parada')),
     sensorBox, distBox,
     h('div', { class: 'm-panel card' },
-      h('div', { class: 'm-read' }, big, sub, h('div', { class: 'm-stab-row' }, stab, stabTxt)),
+      h('div', { class: 'm-read' }, big, sub, h('div', { class: 'm-stab-row' }, stab, stabTxt), compass),
       mini),
     h('div', { class: 'm-actions' },
       h('button', { class: 'btn primary xl capture', onclick: capture }, icon('target', 24), 'Capturar'),

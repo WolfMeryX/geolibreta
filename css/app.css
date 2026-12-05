@@ -269,6 +269,13 @@ details.more[open] summary { margin-bottom: 10px; }
 .m-stab { flex: 1; max-width: 160px; height: 8px; border-radius: 99px; background: var(--soft); overflow: hidden; }
 .m-stab i { display: block; height: 100%; width: 0; background: #dc2626; transition: width .15s; }
 .m-stab[data-q="mid"] i { background: #f59e0b; } .m-stab[data-q="ok"] i { background: #16a34a; }
+.m-compass { display: flex; align-items: center; gap: 8px; margin-top: 12px; color: var(--fg); }
+.m-compass svg { width: 46px; height: 46px; flex: none; }
+.m-compass-txt { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
+.m-compass-txt b { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: .9rem; }
+.m-compass-txt small { font-size: .72rem; }
+.m-compass.off svg { opacity: .35; }
+.m-compass.off .m-compass-txt b { color: var(--muted); font-family: inherit; font-weight: 500; }
 .m-mini { flex: none; width: 170px; }
 .m-mini svg { width: 100%; height: auto; display: block; }
 .m-hint { font-size: .9rem; padding: 4px 2px 10px; color: var(--muted); }
