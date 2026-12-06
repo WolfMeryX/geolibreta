@@ -1,5 +1,5 @@
 import * as db from '../db.js';
-import { S, typeById, peekCode, commitCode, deleteStructure, deleteSample, moveToStop } from '../state.js';
+import { S, typeById, peekCode, commitCode, deleteStructure, deleteSample, moveToStop, setMode } from '../state.js';
 import { h, icon, field, chipGroup, toast, go, debounce, attrsEditor, tagsInput, sectionHead, backLink, objURL, download, isoLocal, fmtDate, fmtTime } from '../ui.js';
 import { fmtUTM, fmtLatLon, fmtPlane, fmtLine, structValue } from '../fmt.js';
 import { freshFix } from '../gps.js';
@@ -107,6 +107,14 @@ export async function viewSample({ id, query }) {
 
   const photos = isNew ? [] : await db.where('photos', 'parentId', sm.id);
   const stop = sm.stopId ? await db.get('stops', sm.stopId) : null;
+  // Análisis pedidos, envío y resultados son trabajo de gabinete: en Terreno y Completo solo se avisa que existen.
+  const lab = S.mode === 'lab';
+  const nRes = sm.results.filter(r => r.key).length;
+  const hasLab = sm.analyses.length > 0 || nRes > 0 || !!(sm.lab.name || sm.lab.sentDate || sm.lab.order);
+  const labNote = !lab && hasLab && h('div', { class: 'card pad lab-note' },
+    h('p', { class: 'small' }, icon('flask', 16), ' Esta muestra tiene datos de laboratorio',
+      ` (${[sm.analyses.length && `${sm.analyses.length} análisis pedido(s)`, sm.lab.sentDate && `enviada el ${sm.lab.sentDate}`, nRes && `${nRes} resultado(s)`].filter(Boolean).join(', ') || 'envío'}). Se ven y editan en modo Gabinete.`),
+    h('button', { class: 'btn sm', onclick: () => setMode('lab') }, 'Cambiar a Gabinete'));
   const refresh = () => go('#/sample/' + sm.id);
   const createNow = async () => {
     const fix = freshFix(120000);
@@ -133,12 +141,12 @@ export async function viewSample({ id, query }) {
           h('div', { class: 'grid2' }, field('Alteración', bind('alteration', h('input'))), field('Mineralización', bind('mineralization', h('input')))),
           field('Descripción', bind('description', h('textarea', { rows: 4 }))),
           field('Etiquetas', tagsInput(sm.tags, v => { sm.tags = v; save(); }))),
-        h('div', { class: 'card pad stack' }, sectionHead('Análisis solicitados'),
+        lab && h('div', { class: 'card pad stack' }, sectionHead('Análisis solicitados'),
           chipGroup(S.settings.analyses.map(a => ({ value: a, label: a })), sm.analyses, v => { sm.analyses = v; save(); }, { multi: true }),
           h('div', { class: 'grid3' }, field('Laboratorio', bind('name', h('input'), sm.lab)), field('Fecha de envío', bind('sentDate', h('input', { type: 'date' }), sm.lab)), field('N° orden / lote', bind('order', h('input'), sm.lab))))),
       h('div', { class: 'col' },
         h('div', { class: 'card pad' }, sectionHead('Estructuras asociadas'), structBox),
-        h('div', { class: 'card pad' }, sectionHead('Resultados', h('a', { class: 'btn sm', href: '#/io' }, 'Importar CSV')), resBox),
+        lab ? h('div', { class: 'card pad' }, sectionHead('Resultados', h('a', { class: 'btn sm', href: '#/io?lab=1' }, 'Importar CSV')), resBox) : labNote,
         h('div', { class: 'card pad' }, sectionHead('Otros datos'), attrsEditor(sm.attrs, [], save)),
         !isNew && h('div', { class: 'card pad' },
           sectionHead(`Fotos (${photos.length})`,

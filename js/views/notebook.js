@@ -1,14 +1,18 @@
 import * as db from '../db.js';
 import { S, projectData, createProject, typeById } from '../state.js';
-import { h, icon, field, fmtDate, fmtTime, dayKey, go, emptyState, iosInstallHint } from '../ui.js';
+import { h, icon, field, fmtDate, fmtTime, dayKey, go, emptyState, iosInstallHint, sectionHead } from '../ui.js';
 import { fmtUTM } from '../fmt.js';
 import { openCamera } from '../camera.js';
 import { backup } from '../backup.js';
 import { isNative } from '../native.js';
+import { sampleRow } from '../components.js';
+import { viewField } from './field.js';
 
 export async function viewNotebook() {
   if (!S.project) return welcome();
+  if (S.mode === 'field') return viewField();
   const { stops, structures, samples, photos } = await projectData();
+  const realStops = stops.filter(s => s.kind !== 'punto');
   const countBy = arr => arr.reduce((m, x) => (x.stopId && m.set(x.stopId, (m.get(x.stopId) || 0) + 1), m), new Map());
   const cE = countBy(structures), cM = countBy(samples), cF = countBy(photos);
   const today = dayKey(Date.now());
@@ -33,14 +37,17 @@ export async function viewNotebook() {
     const sec = h('section', { class: 'day' },
       h('h3', { class: 'day-head' }, fmtDate(items[0].datetime), h('span', { class: 'muted' }, ` · ${items.length} parada${items.length > 1 ? 's' : ''}`)));
     for (const st of items) {
-      const card = h('a', { class: 'card stop-card' + (active?.id === st.id ? ' active' : ''), href: '#/stop/' + st.id },
+      const pt = st.kind === 'punto';
+      const card = h('a', { class: 'card stop-card' + (active?.id === st.id ? ' active' : '') + (pt ? ' pt' : ''), href: '#/stop/' + st.id },
         h('div', { class: 'sc-top' },
+          pt && icon('flag', 15),
           h('span', { class: 'code' }, st.code),
           h('span', { class: 'sc-title' }, st.title || st.unit || h('span', { class: 'muted' }, 'Sin título')),
           h('span', { class: 'muted sc-time' }, fmtTime(st.datetime))),
         h('div', { class: 'sc-coords mono muted' }, st.lat != null ? fmtUTM(st.lat, st.lon) + (st.alt != null ? `  ·  ${Math.round(st.alt)} m` : '') : 'Sin coordenadas'),
         h('div', { class: 'badges' },
           active?.id === st.id && h('span', { class: 'badge accent' }, 'activa'),
+          pt && h('span', { class: 'badge' }, 'punto GPS'),
           badge('compass', cE.get(st.id), 'estructuras'), badge('rock', cM.get(st.id), 'muestras'), badge('camera', cF.get(st.id), 'fotos')));
       card._text = text.get(st.id).filter(Boolean).join(' ').toLowerCase();
       cards.push(card);
@@ -69,18 +76,46 @@ export async function viewNotebook() {
     needBackup && h('a', { class: 'banner warn', href: '#/io' }, icon('download', 18),
       h('span', null, lastBackup ? `Último respaldo .zip hace ${Math.floor((Date.now() - lastBackup) / 864e5)} día(s). ` : 'Aún no has exportado un respaldo de este proyecto. ',
         isNative ? 'El respaldo automático queda en el teléfono; guarda también una copia fuera de él. ' : '', h('b', null, 'Respaldar ahora'))),
-    h('div', { class: 'quick' },
+    S.mode === 'lab' ? labPanel(samples) : h('div', { class: 'quick' },
       h('a', { class: 'qbtn primary', href: '#/stop/new' }, icon('pin'), 'Nueva parada'),
       h('a', { class: 'qbtn', href: '#/measure' }, icon('compass'), 'Medir'),
       h('button', { class: 'qbtn', onclick: () => openCamera({ ...stopCtx, onClose: n => n && go(location.hash) }) }, icon('camera'), 'Foto'),
       h('a', { class: 'qbtn', href: '#/sample/new' + (active ? '?stop=' + active.id : '') }, icon('rock'), 'Muestra')),
     h('div', { class: 'stats' },
-      stat('Paradas', stops.length, stops.filter(isToday).length),
+      stat('Paradas', realStops.length, realStops.filter(isToday).length),
       stat('Estructuras', structures.length, structures.filter(isToday).length),
       stat('Muestras', samples.length, samples.filter(isToday).length),
       stat('Fotos', photos.length, photos.filter(isToday).length)),
     loose > 0 && h('a', { class: 'banner', href: '#/data?tab=structures&loose=1' }, `${loose} registro(s) sin parada asignada. `, h('b', null, 'Revisar')),
     stops.length ? [search, list] : emptyState('Aún no hay paradas. Crea la primera con tu posición GPS actual.', h('a', { class: 'btn primary', href: '#/stop/new' }, '+ Nueva parada')));
+}
+
+// Gabinete: estado de las muestras en el laboratorio y accesos a tablas, importación y diagramas químicos.
+function labPanel(samples) {
+  const hasRes = s => (s.results || []).some(r => r.key);
+  const sent = s => !!(s.lab?.sentDate || s.lab?.order || s.lab?.name);
+  const withAn = samples.filter(s => s.analyses?.length);
+  const pending = samples.filter(s => (s.analyses?.length || sent(s)) && !hasRes(s));
+  const noRequest = samples.filter(s => !s.analyses?.length && !sent(s) && !hasRes(s));
+  const link = (href, ic, label) => h('a', { class: 'qbtn', href }, icon(ic), label);
+  return h('div', { class: 'card pad lab-panel' },
+    sectionHead('Gabinete'),
+    h('div', { class: 'stats' },
+      stat('Muestras', samples.length),
+      stat('Con análisis', withAn.length),
+      stat('Enviadas', samples.filter(sent).length),
+      stat('Con resultados', samples.filter(hasRes).length)),
+    h('div', { class: 'quick' },
+      link('#/data?tab=samples', 'table', 'Tabla de muestras'),
+      link('#/io?lab=1', 'upload', 'Importar resultados'),
+      link('#/analysis?tab=rocks&rock=chem', 'flask', 'Diagramas químicos'),
+      link('#/io', 'download', 'Exportar')),
+    pending.length
+      ? h('details', { class: 'more', open: pending.length <= 6 }, h('summary', null, `Esperando resultados (${pending.length})`),
+        h('div', { class: 'list' }, pending.slice(0, 30).map(sampleRow)),
+        pending.length > 30 && h('a', { class: 'btn sm', href: '#/data?tab=samples' }, `Ver las ${pending.length} en la tabla`))
+      : h('p', { class: 'muted small' }, samples.length ? 'Ninguna muestra con análisis pedidos está esperando resultados.' : 'Aún no hay muestras en este proyecto.'),
+    noRequest.length > 0 && h('p', { class: 'muted small' }, `${noRequest.length} muestra(s) todavía sin análisis asignados.`));
 }
 
 function badge(ic, n, title) {

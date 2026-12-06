@@ -20,7 +20,7 @@ export function sampleRow(sm) {
     h('span', { class: 'row-main' },
       h('span', null, h('b', null, sm.code), ' ', h('span', { class: 'muted' }, sm.type || '')),
       (sm.lithology || sm.description) && h('small', { class: 'muted ellipsis' }, [sm.lithology, sm.description].filter(Boolean).join(' · '))),
-    h('span', { class: 'row-side muted' }, sm.results?.length ? `${sm.results.length} res.` : ''));
+    h('span', { class: 'row-side muted' }, S.mode === 'lab' && sm.results?.length ? `${sm.results.length} res.` : ''));
 }
 
 export function photoGrid(photos) {

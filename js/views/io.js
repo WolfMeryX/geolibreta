@@ -38,7 +38,7 @@ export async function importFlow(prog) {
   } catch (e) { console.error(e); prog.done(); toast('Error: ' + e.message, { ms: 7000 }); }
 }
 
-export async function viewIO() {
+export async function viewIO({ query = {} } = {}) {
   const prog = progressBox();
   const has = !!S.project;
   const out = async (fn, label) => {
@@ -66,7 +66,7 @@ export async function viewIO() {
   const lastBackup = await db.getMeta('lastBackup', 0);
   const lastTxt = h('span', null, lastText(lastBackup));
 
-  return h('div', { class: 'page narrow' },
+  const page = h('div', { class: 'page narrow' },
     h('h1', null, 'Exportar e importar'),
     prog.el,
     has && h('div', { class: 'card pad stack' },
@@ -91,7 +91,7 @@ export async function viewIO() {
         h('button', { class: 'btn sm', onclick: () => out(() => csvBlob('stops'), 'CSV') }, 'CSV paradas'),
         h('button', { class: 'btn sm', onclick: () => out(() => csvBlob('structures'), 'CSV') }, 'CSV estructuras'),
         h('button', { class: 'btn sm', onclick: () => out(() => csvBlob('samples'), 'CSV') }, 'CSV muestras'))),
-    has && h('div', { class: 'card pad stack' },
+    has && S.mode === 'lab' && h('div', { class: 'card pad stack', id: 'lab-import' },
       sectionHead('Importar resultados de laboratorio'),
       h('p', { class: 'muted small' }, 'CSV (coma o punto y coma) con una columna de código de muestra ("codigo", "muestra", "sample"…) y una columna por elemento, p. ej. "Cu (%)", "Au (ppm)". Cada valor se agrega a los resultados de la muestra con el mismo código.'),
       h('button', { class: 'btn', onclick: async () => {
@@ -107,4 +107,6 @@ export async function viewIO() {
       est && h('p', { class: 'small' }, `Usado: ${(est.usage / 1048576).toFixed(1)} MB de ${(est.quota / 1073741824).toFixed(1)} GB disponibles para la app.`),
       h('p', { class: 'small ' + (persisted ? '' : 'warn-text') }, persisted ? 'Almacenamiento persistente activado: el navegador no borrará los datos para liberar espacio.' : 'El almacenamiento aún no es persistente. Instala la app en la pantalla de inicio (menú del navegador › "Instalar app") para protegerlo, y respalda con frecuencia.'),
       !persisted && navigator.storage?.persist && h('button', { class: 'btn sm', onclick: async () => { const ok = await navigator.storage.persist(); toast(ok ? 'Almacenamiento persistente activado' : 'El navegador no lo concedió (instala la app primero)'); go('#/io'); } }, 'Solicitar almacenamiento persistente')));
+  if (query.lab) page._mount = () => document.getElementById('lab-import')?.scrollIntoView({ block: 'start' });
+  return page;
 }

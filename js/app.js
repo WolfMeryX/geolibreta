@@ -1,5 +1,5 @@
-import { S, loadState } from './state.js';
-import { h, icon, revokeURLs } from './ui.js';
+import { S, loadState, loadMode, setMode, MODES, modeInfo } from './state.js';
+import { h, icon, revokeURLs, sheet, toast, go, segmented } from './ui.js';
 import { startGPS, onGPS, gps } from './gps.js';
 import { viewNotebook } from './views/notebook.js';
 import { viewNewStop, viewStop } from './views/stop.js';
@@ -32,25 +32,28 @@ const ROUTES = [
 ];
 const NO_PROJECT_OK = ['#/settings', '#/io', '#/more', '#/backups'];
 
+// `modes`: en qué modos aparece en la navegación (sin `modes`, en todos). Las rutas siguen abiertas en cualquier modo.
 const NAV = [
-  { hash: '#/', match: ['#/', '#/stop', '#/structure', '#/sample', '#/photo'], label: 'Libreta', icon: 'book' },
+  { hash: '#/', match: ['#/', '#/stop', '#/structure', '#/sample', '#/photo'], label: 'Libreta', icon: 'book', fieldLabel: 'Terreno', fieldIcon: 'bolt' },
   { hash: '#/map', label: 'Mapa', icon: 'map' },
   { hash: '#/measure', label: 'Medir', icon: 'compass', primary: true },
-  { hash: '#/analysis', label: 'Análisis', icon: 'stereo' },
-  { hash: '#/data', label: 'Datos', icon: 'table', desktop: true },
+  { hash: '#/analysis', label: 'Análisis', icon: 'stereo', modes: ['full', 'lab'] },
+  { hash: '#/data', label: 'Datos', icon: 'table', desktop: true, modes: ['lab'] },
   { hash: '#/io', label: 'Exportar', icon: 'download', desktop: true },
   { hash: '#/backups', label: 'Respaldos', icon: 'shield', desktop: true },
   { hash: '#/settings', label: 'Ajustes', icon: 'settings', desktop: true },
   { hash: '#/more', match: ['#/more', '#/data', '#/io', '#/settings', '#/backups'], label: 'Más', icon: 'more', mobile: true },
 ];
+const navFor = () => NAV.filter(n => !n.modes || n.modes.includes(S.mode));
 
 function buildNav() {
+  const field = S.mode === 'field';
   document.getElementById('nav').replaceChildren(
     h('a', { class: 'brand', href: '#/' }, h('img', { src: 'icons/icon.svg', alt: '', width: 28, height: 28 }), h('span', null, 'GeoLibreta')),
-    ...NAV.map(n => h('a', {
+    ...navFor().map(n => h('a', {
       href: n.hash, dataset: { hash: n.hash },
       class: 'nav-item' + (n.primary ? ' primary' : '') + (n.desktop ? ' desktop-only' : '') + (n.mobile ? ' mobile-only' : ''),
-    }, icon(n.icon, 22), h('span', null, n.label))));
+    }, icon(field && n.fieldIcon || n.icon, 22), h('span', null, field && n.fieldLabel || n.label))));
 }
 function updateNav(path) {
   for (const a of document.querySelectorAll('.nav-item')) {
@@ -70,15 +73,45 @@ function drawGps() {
   gpsChip.title = f ? `GPS ±${Math.round(f.acc)} m` : (gps.error || 'Buscando GPS…');
   gpsChip.replaceChildren(h('i'), f ? `±${Math.round(f.acc)} m` : 'GPS');
 }
+// Interruptor de modo: en el computador, los tres botones a la vista; en el teléfono, un botón que abre la lista.
+function modeSheet() {
+  sheet('Modo de trabajo', api => h('div', { class: 'list mode-list' },
+    h('p', { class: 'muted small' }, 'Los tres modos usan el mismo proyecto y los mismos datos; solo cambia lo que se muestra.'),
+    MODES.map(m => h('button', { class: 'row big mode-row m-' + m.id + (m.id === S.mode ? ' on' : ''), onclick: () => { api.close(); changeMode(m.id); } },
+      h('span', { class: 'row-icon' }, icon(m.icon)),
+      h('span', { class: 'row-main' }, h('b', null, m.label), h('small', { class: 'muted' }, m.desc)),
+      m.id === S.mode && icon('check', 20)))));
+}
+function changeMode(m) {
+  if (m === S.mode) return;
+  setMode(m);
+  toast('Modo ' + modeInfo().label);
+}
+function modeSwitch() {
+  const info = modeInfo();
+  return [
+    h('button', { class: 'tb-mode mobile-only m-' + S.mode, onclick: modeSheet, title: 'Cambiar modo de trabajo' }, icon(info.icon, 16), h('span', null, info.label)),
+    h('div', { class: 'tb-modes desktop-only' }, segmented(MODES.map(m => ({ value: m.id, label: m.label })), S.mode, changeMode)),
+  ];
+}
 function updateTopbar() {
   const tb = document.getElementById('topbar');
   const st = S.activeStop;
   tb.replaceChildren(
     h('a', { class: 'tb-project', href: '#/settings', title: 'Proyecto (cambiar en Ajustes)' }, icon('folder', 18), h('span', { class: 'ellipsis' }, S.project ? S.project.name : 'GeoLibreta')),
+    ...(S.project ? modeSwitch() : []),
     h('div', { class: 'tb-right' },
       S.project && h('a', { class: 'tb-stop' + (st ? '' : ' none'), href: st ? '#/stop/' + st.id : '#/stop/new', title: 'Parada activa' }, icon('pin', 16), st ? st.code : 'Sin parada'),
       gpsChip));
   drawGps();
+}
+// Al cambiar de modo se rehace la navegación; si la pantalla actual no se usa en el nuevo modo, se vuelve al inicio.
+function onModeChange() {
+  buildNav();
+  updateTopbar();
+  const path = (location.hash || '#/').split('?')[0];
+  const hiddenNow = NAV.some(n => n.modes && !n.modes.includes(S.mode) && path.startsWith(n.hash));
+  if (hiddenNow && path !== '#/') go('#/'); else render();
 }
 
 let token = 0;
@@ -139,11 +172,13 @@ async function boot() {
     return;
   }
   if (isNative) document.documentElement.classList.add('native');
+  loadMode();
   buildNav();
   watchKeyboard();
   updateTopbar();
   window.addEventListener('hashchange', render);
   window.addEventListener('statechange', updateTopbar);
+  window.addEventListener('modechange', onModeChange);
   onGPS(drawGps);
   setInterval(drawGps, 15000);
   startGPS();

@@ -93,15 +93,17 @@ export async function viewNewStop({ query }) {
     if (stop.code === code) await commitCode('stop', n);
     await setActiveStop(stop);
     toast(`Parada ${stop.code} creada y activa`);
-    go(query.ret === 'measure' ? '#/measure' : '#/stop/' + stop.id);
+    go(query.ret === 'measure' ? '#/measure' : isField ? '#/' : '#/stop/' + stop.id);
   };
+  // En Terreno basta la ubicación, el código y la unidad; el título y la descripción se completan después.
+  const isField = S.mode === 'field';
   return h('div', { class: 'page narrow' },
     backLink(query.ret === 'measure' ? '#/measure' : '#/'),
     h('h1', null, 'Nueva parada'),
     h('div', { class: 'card pad' }, h('h3', null, 'Ubicación'), picker.el),
     h('div', { class: 'card pad stack' },
       h('div', { class: 'grid2' }, field('Código', f.code), field('Unidad / litología', f.unit)),
-      field('Título', f.title), field('Descripción', f.description)),
+      !isField && [field('Título', f.title), field('Descripción', f.description)]),
     h('div', { class: 'btn-row sticky-actions' }, h('button', { class: 'btn primary xl', onclick: save }, icon('check'), 'Guardar parada')));
 }
 
@@ -155,6 +157,7 @@ export async function viewStop({ id }) {
         h('div', { class: 'card pad' }, sectionHead('Ubicación', h('button', { class: 'btn sm', onclick: editLoc }, icon('locate', 16), 'Editar')), locBox),
         h('div', { class: 'card pad stack' },
           h('div', { class: 'grid2' }, field('Código', codeIn), field('Unidad / litología', bind('unit', h('input')))),
+          h('a', { class: 'btn sm rk-link', href: `#/analysis?stops=${stop.id}&tab=rocks` }, icon('rock', 16), 'Clasificar la roca con diagramas'),
           field('Título', bind('title', h('input'))),
           field('Descripción', bind('description', h('textarea', { rows: 6, placeholder: 'Descripción del afloramiento, litología, alteración, mineralización, relaciones de contacto…' }))),
           field('Etiquetas', tagsInput(stop.tags, t => { stop.tags = t; save(); })),

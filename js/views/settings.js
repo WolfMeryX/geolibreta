@@ -1,6 +1,6 @@
 import * as db from '../db.js';
 import { TRASH_DAYS } from '../db.js';
-import { S, saveSettings, saveProject, setProject, createProject, projectData, deleteStop, DEFAULT_TYPES } from '../state.js';
+import { S, saveSettings, saveProject, setProject, createProject, projectData, deleteStop, DEFAULT_TYPES, MODES, setMode } from '../state.js';
 import { h, icon, field, segmented, sheet, toast, go, debounce, sectionHead } from '../ui.js';
 import { PLANE_FORMATS } from '../fmt.js';
 import { APP_VERSION } from '../version.js';
@@ -111,9 +111,12 @@ export async function viewMore() {
   const item = (href, ic, label, desc) => h('a', { class: 'row big', href }, h('span', { class: 'row-icon' }, icon(ic)), h('span', { class: 'row-main' }, h('b', null, label), h('small', { class: 'muted' }, desc)));
   return h('div', { class: 'page narrow' },
     h('h1', null, 'Más'),
+    h('div', { class: 'card pad stack-s' }, h('b', null, 'Modo de trabajo'),
+      segmented(MODES.map(m => ({ value: m.id, label: m.label })), S.mode, v => { setMode(v); toast('Modo ' + MODES.find(m => m.id === v).label); go('#/more'); }),
+      h('p', { class: 'muted small' }, MODES.find(m => m.id === S.mode).desc)),
     h('div', { class: 'card list' },
-      item('#/data', 'table', 'Datos', 'Tablas de paradas, estructuras, muestras y fotos; selección múltiple'),
+      S.mode === 'lab' && item('#/data', 'table', 'Datos', 'Tablas de paradas, estructuras, muestras y fotos; selección múltiple'),
       item('#/backups', 'shield', 'Respaldos y papelera', 'Respaldo automático, puntos de restauración, papelera, versiones anteriores'),
-      item('#/io', 'download', 'Exportar / importar', 'Respaldo .zip, paquete QGIS, KML, CSV, resultados de laboratorio'),
+      item('#/io', 'download', 'Exportar / importar', 'Respaldo .zip, paquete QGIS, KML, CSV' + (S.mode === 'lab' ? ', resultados de laboratorio' : '')),
       item('#/settings', 'settings', 'Ajustes', 'Proyecto, declinación, formatos, tipos de estructura')));
 }

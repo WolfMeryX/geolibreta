@@ -9,6 +9,7 @@ import { haversine } from '../geo.js';
 import { stereoPlot } from '../stereonet.js';
 import { structureLayers, structRow, stopSelect, stopOptions } from '../components.js';
 import { openCamera } from '../camera.js';
+import { quickStop } from './field.js';
 
 const r1 = v => v == null || isNaN(v) ? '' : String(Math.round(v * 10) / 10);
 const num = (inp, min, max) => { const v = parseFloat(String(inp.value).replace(',', '.')); return isNaN(v) || v < min || v > max ? null : v; };
@@ -227,6 +228,14 @@ export async function viewMeasure() {
   const recentBox = h('div', { class: 'list' });
   const stopChip = h('button', { class: 'stop-chip', onclick: chooseStop });
   const holdBtn = h('button', { class: 'btn', onclick: toggleHold });
+  const lastBox = h('div', { class: 'm-last', hidden: true });
+  const fieldMode = S.mode === 'field';
+  // En Terreno, "+ Parada" abre la hoja rápida sin salir de Medir.
+  const newStop = e => {
+    if (!fieldMode) return;
+    e?.preventDefault();
+    quickStop({ onDone: s => { stop = s; drawStopChip(); refreshRecent(); drawDistance(); } });
+  };
   const skipStria = h('button', { class: 'btn', onclick: () => finishFault(null) }, 'Sin estría');
   const resetFault = h('button', { class: 'btn', onclick: () => { faultPlane = null; updateHint(); } }, 'Repetir plano');
 
@@ -283,7 +292,7 @@ export async function viewMeasure() {
     distBox.replaceChildren();
     if (!stop || stop.lat == null || !fix) return;
     const d = haversine(stop.lat, stop.lon, fix.lat, fix.lon);
-    if (d > Math.max(150, fix.acc * 3)) distBox.append(h('div', { class: 'banner warn' }, `Estás a ${d > 1000 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m'} de ${stop.code}. `, h('a', { class: 'btn sm', href: '#/stop/new?ret=measure' }, '+ Nueva parada aquí')));
+    if (d > Math.max(150, fix.acc * 3)) distBox.append(h('div', { class: 'banner warn' }, `Estás a ${d > 1000 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m'} de ${stop.code}. `, h('a', { class: 'btn sm', href: '#/stop/new?ret=measure', onclick: newStop }, '+ Nueva parada aquí')));
   }
 
   function tick() {
@@ -319,7 +328,45 @@ export async function viewMeasure() {
     }
   }
 
+  // Terreno: la medición del sensor se guarda al capturar, sin ventana; queda "Deshacer" y la franja de la última.
+  async function quickSave(draft) {
+    const st = { attrs: {}, tags: [], ...draft };
+    st.geom = typeById(st.typeId).geom;
+    const rec = await saveNewStructure(st);
+    const label = `${typeById(rec.typeId).abbr} ${structValue(rec)}`;
+    big.classList.remove('saved'); void big.offsetWidth; big.classList.add('saved');
+    toast(`#${rec.num} ${label}${stop ? ' → ' + stop.code : ''}`, { action: 'Deshacer', onAction: () => undo(rec) });
+    drawLast(rec);
+    refreshRecent();
+  }
+  async function undo(rec) {
+    await deleteStructure(rec.id);
+    toast('Medición eliminada');
+    lastBox.hidden = true;
+    refreshRecent();
+  }
+  function drawLast(rec) {
+    const t = typeById(rec.typeId);
+    const save = () => db.put('structures', rec);
+    const note = () => sheet(`Nota · #${rec.num} ${t.abbr}`, a => {
+      const ta = h('textarea', { rows: 3, value: rec.note || '', placeholder: 'Nota de la medición' });
+      setTimeout(() => ta.focus(), 60);
+      return h('div', { class: 'stack' }, ta, h('button', { class: 'btn primary block', onclick: async () => { rec.note = ta.value.trim(); await save(); a.close(); toast('Nota guardada'); drawLast(rec); refreshRecent(); } }, icon('check', 18), 'Guardar nota'));
+    });
+    lastBox.hidden = false;
+    lastBox.replaceChildren(
+      h('div', { class: 'm-last-head' },
+        h('span', null, 'Última: ', h('i', { class: 'dot', style: { '--c': t.color } }), ' ', h('b', null, `#${rec.num} ${t.abbr}`), ' ', h('span', { class: 'mono' }, structValue(rec))),
+        h('div', { class: 'btn-row' },
+          h('button', { class: 'btn sm', onclick: () => openCamera({ stopId: rec.stopId, stopCode: stop?.code, parentType: 'structure', parentId: rec.id, extra: `${t.name} ${structValue(rec)}`, title: `Foto · #${rec.num} ${t.abbr}` }) }, icon('camera', 16), 'Foto'),
+          h('button', { class: 'btn sm', onclick: note }, icon('note', 16), rec.note ? 'Editar nota' : 'Nota'),
+          h('button', { class: 'btn sm', onclick: () => undo(rec) }, 'Deshacer'))),
+      ...(rec.geom === 'fault' ? [h('div', { class: 'm-last-sense' }, h('span', { class: 'muted small' }, 'Sentido:'),
+        chipGroup(Object.entries(SENSE_LABEL).map(([value, label]) => ({ value, label })), rec.sense || '', async v => { rec.sense = v; await save(); refreshRecent(); }))] : []));
+  }
+
   function openSheet(draft) {
+    if (fieldMode && draft.method === 'sensor') return quickSave(draft);
     sheetOpen = true;
     openStructureSheet(draft, { onSaved: () => refreshRecent(), onClose: () => { sheetOpen = false; } });
   }
@@ -344,7 +391,7 @@ export async function viewMeasure() {
   async function chooseStop() {
     const stops = await stopOptions();
     const api = sheet('Parada activa', a => h('div', { class: 'list' },
-      h('a', { class: 'row', href: '#/stop/new?ret=measure', onclick: () => a.close() }, icon('plus', 18), h('span', { class: 'row-main' }, h('b', null, 'Nueva parada aquí'))),
+      h('a', { class: 'row', href: '#/stop/new?ret=measure', onclick: e => { a.close(); newStop(e); } }, icon('plus', 18), h('span', { class: 'row-main' }, h('b', null, 'Nueva parada aquí'))),
       stops.map(s => h('button', { class: 'row' + (stop?.id === s.id ? ' on' : ''), onclick: async () => { stop = s; await setActiveStop(s); drawStopChip(); refreshRecent(); a.close(); } },
         h('span', { class: 'row-main' }, h('span', null, h('b', null, s.code), ' ', s.title || ''), h('small', { class: 'muted' }, new Date(s.datetime).toLocaleString('es'))))),
       h('button', { class: 'row', onclick: async () => { stop = null; await setActiveStop(null); drawStopChip(); refreshRecent(); a.close(); } }, h('span', { class: 'row-main muted' }, 'Medir sin parada'))));
@@ -360,14 +407,15 @@ export async function viewMeasure() {
   S.cleanup.push(() => { clearInterval(iv); offStatus(); });
 
   return h('div', { class: 'page measure' },
-    h('div', { class: 'm-top' }, stopChip, h('a', { class: 'btn sm', href: '#/stop/new?ret=measure' }, icon('plus', 16), 'Parada')),
+    h('div', { class: 'm-top' }, stopChip, h('a', { class: 'btn sm', href: '#/stop/new?ret=measure', onclick: newStop }, icon('plus', 16), 'Parada')),
     sensorBox, distBox,
     h('div', { class: 'm-panel card' },
       h('div', { class: 'm-read' }, big, sub, h('div', { class: 'm-stab-row' }, stab, stabTxt), compass),
       mini),
     h('div', { class: 'm-actions' },
-      h('button', { class: 'btn primary xl capture', onclick: capture }, icon('target', 24), 'Capturar'),
+      h('button', { class: 'btn primary xl capture', onclick: capture }, icon('target', 24), fieldMode ? 'Capturar y guardar' : 'Capturar'),
       h('div', { class: 'btn-row' }, holdBtn, h('button', { class: 'btn', onclick: manual }, icon('keyboard', 18), 'Manual'), skipStria, resetFault)),
+    lastBox,
     hint,
     h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Tipo: ', typeName), types),
     h('div', { class: 'sec-head' }, h('h3', null, stop ? `Mediciones en ${stop.code}` : 'Mediciones'), stop && h('a', { class: 'btn sm', href: '#/stop/' + stop.id }, 'Ver parada')),

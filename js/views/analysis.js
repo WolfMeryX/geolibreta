@@ -1,10 +1,11 @@
 import { S, projectData, typeById, saveSettings, setActiveStop } from '../state.js';
-import { h, s, icon, field, chipGroup, segmented, download, dayKey, emptyState } from '../ui.js';
+import { h, s, icon, field, chipGroup, segmented, download, dayKey, emptyState, backLink } from '../ui.js';
 import { fmtPlane, fmtLine, structValue, p3 } from '../fmt.js';
 import { faultKinematics, meanMechanism, principal, poleVec, lineVec, vecLine, planeFromNormal, norm360, SENSES } from '../sg.js';
 import { stereoPlot, rosePlot, beachball, densityFn, dihedraFn, diverging, DENSITY_LEGEND, svgToString, svgToPng, R } from '../stereonet.js';
 import { structureLayers } from '../components.js';
 import { structureRows, toCSV } from '../exporter.js';
+import { rocksPanel } from './rocks.js';
 
 function appendLegend(svg, items) {
   if (!items.length) return svg;
@@ -129,9 +130,19 @@ export async function viewAnalysis({ query }) {
       download(new Blob([toCSV(rows)], { type: 'text/csv;charset=utf-8' }), name() + '_seleccion.csv');
     } }, icon('download', 16), 'CSV de la selección'));
 
-  const tabs = segmented([{ value: 'stereo', label: 'Estereograma' }, { value: 'focal', label: 'Mecanismo focal' }, { value: 'rose', label: 'Rosetas' }], st.tab, v => { st.tab = v; render(); });
+  const tabs = segmented([{ value: 'stereo', label: 'Estereograma' }, { value: 'focal', label: 'Mecanismo focal' }, { value: 'rose', label: 'Rosetas' }, { value: 'rocks', label: 'Rocas' }], st.tab, v => { st.tab = v; render(); });
+  const layout = h('div', { class: 'an-layout' }, filters, out);
+  let rocks = null;
 
   function render() {
+    const isRocks = st.tab === 'rocks';
+    filters.hidden = isRocks;
+    layout.classList.toggle('single', isRocks);
+    if (isRocks) {
+      rocks ||= rocksPanel({ stops: data.stops.filter(x => x.kind !== 'punto'), stopId: st.stops.length === 1 ? st.stops[0] : null, pick: query.rock });
+      out.replaceChildren(rocks);
+      return;
+    }
     drawOpts();
     const sel = selection();
     const summary = h('p', { class: 'muted small' }, `${sel.length} estructura(s) en ${new Set(sel.map(x => x.stopId)).size} parada(s)` + (st.ids ? ' · selección desde la tabla de datos' : ''));
@@ -266,7 +277,12 @@ export async function viewAnalysis({ query }) {
 
   drawStops();
   render();
+  // En Terreno se llega solo a clasificar la roca, desde el inicio: sin pestañas de estructuras.
+  if (S.mode === 'field' && st.tab === 'rocks') return h('div', { class: 'page wide' },
+    backLink('#/', 'Terreno'),
+    h('div', { class: 'page-head' }, h('h1', null, 'Clasificar roca')),
+    layout);
   return h('div', { class: 'page wide' },
     h('div', { class: 'page-head' }, h('h1', null, 'Análisis'), tabs),
-    h('div', { class: 'an-layout' }, filters, out));
+    layout);
 }

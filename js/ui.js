@@ -73,6 +73,11 @@ const ICONS = {
   folder: 'M3 6h6l2 2h10v11H3z',
   shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z|M9 12l2 2 4-4',
   cloudOff: 'M3 3l18 18|M8 7a6 6 0 0 1 10.5 3.5A4 4 0 0 1 20 18|M6.5 8.5A5 5 0 0 0 7 18h10',
+  bolt: 'M13 2 4 14h7l-1 8 9-12h-7z',
+  flask: 'M9 3h6|M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3|M7.5 15h9',
+  flag: 'M5 21V4|M5 4h12l-2.5 4L17 12H5',
+  note: 'M5 3h10l4 4v14H5z|M9 11h6|M9 15h6|M14 3v5h5',
+  next: 'M5 12h14|M13 6l6 6-6 6',
 };
 export function icon(name, size = 22) {
   const el = s('svg', { viewBox: '0 0 24 24', width: size, height: size, fill: 'none', stroke: 'currentColor', 'stroke-width': name === 'more' ? 3.2 : 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', class: 'ic', 'aria-hidden': 'true' });

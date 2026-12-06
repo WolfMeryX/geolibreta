@@ -20,7 +20,7 @@ export function stopRows(d) {
   const n = key => d[key].reduce((m, x) => (x.stopId && m.set(x.stopId, (m.get(x.stopId) || 0) + 1), m), new Map());
   const nE = n('structures'), nM = n('samples'), nF = n('photos');
   return d.stops.map(s => ({
-    codigo: s.code, titulo: s.title || '', unidad: s.unit || '',
+    codigo: s.code, tipo: s.kind === 'punto' ? 'punto' : 'parada', titulo: s.title || '', unidad: s.unit || '',
     lat: r6(s.lat), lon: r6(s.lon), alt_m: r1(s.alt), precision_m: r1(s.acc), ...utmCols(s.lat, s.lon),
     fecha: s.datetime ? isoLocal(s.datetime) : '',
     n_estructuras: nE.get(s.id) || 0, n_muestras: nM.get(s.id) || 0, n_fotos: nF.get(s.id) || 0,

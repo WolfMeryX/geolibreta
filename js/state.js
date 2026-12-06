@@ -1,7 +1,37 @@
 import * as db from './db.js';
-import { statusBarDark } from './native.js';
+import { statusBarDark, isNative } from './native.js';
 
-export const S = { project: null, projects: [], settings: null, activeStop: null, cleanup: [] };
+export const S = { project: null, projects: [], settings: null, activeStop: null, cleanup: [], mode: 'full' };
+
+// Modos de trabajo sobre los mismos datos. Se recuerdan por dispositivo (no viajan en los respaldos).
+export const MODES = [
+  { id: 'field', label: 'Terreno', icon: 'bolt', desc: 'Captura rápida en movimiento: parada, medición, foto, muestra, nota, y seguir.' },
+  { id: 'full', label: 'Completo', icon: 'book', desc: 'Toda la libreta, para describir y editar con calma.' },
+  { id: 'lab', label: 'Gabinete', icon: 'flask', desc: 'Laboratorio: análisis, envíos, resultados, tablas, importación y diagramas químicos.' },
+];
+const MODE_KEY = 'geolibreta.mode';
+// La primera vez: teléfono en Terreno, computador en Gabinete, tablet u otros en Completo.
+function defaultMode() {
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  if (isNative || (coarse && Math.min(screen.width, screen.height) < 600)) return 'field';
+  return matchMedia('(pointer: fine)').matches ? 'lab' : 'full';
+}
+export function loadMode() {
+  let m = null;
+  try { m = localStorage.getItem(MODE_KEY); } catch { /* sin almacenamiento */ }
+  S.mode = MODES.some(x => x.id === m) ? m : defaultMode();
+  document.documentElement.dataset.mode = S.mode;
+}
+export function setMode(m) {
+  if (!MODES.some(x => x.id === m) || m === S.mode) return;
+  S.mode = m;
+  try { localStorage.setItem(MODE_KEY, m); } catch { /* sin almacenamiento */ }
+  document.documentElement.dataset.mode = m;
+  window.dispatchEvent(new Event('modechange'));
+}
+export const modeInfo = (m = S.mode) => MODES.find(x => x.id === m);
+export const isLab = () => S.mode === 'lab';
+export const isField = () => S.mode === 'field';
 
 export const DEFAULT_TYPES = [
   { id: 'S0', name: 'Estratificación', abbr: 'S0', geom: 'plane', color: '#2563eb', fields: [] },
@@ -80,12 +110,14 @@ export async function createProject(data) {
 }
 export async function saveProject() { await db.put('projects', S.project); emit(); }
 
-const CODE = { stop: ['stops', 'stopPrefix', 'nextStop'], sample: ['samples', 'samplePrefix', 'nextSample'] };
+// Los puntos GPS de paso se guardan como paradas con kind 'punto', con su propia numeración (PT-001…).
+const CODE = { stop: ['stops', 'stopPrefix', 'nextStop'], sample: ['samples', 'samplePrefix', 'nextSample'], point: ['stops', 'pointPrefix', 'nextPoint'] };
 export async function peekCode(kind) {
   const [store, prefKey, nextKey] = CODE[kind];
   const p = S.project;
   const used = new Set((await db.where(store, 'projectId', p.id)).map(r => r.code));
-  const pre = p[prefKey] ? p[prefKey] + '-' : '';
+  const prefix = p[prefKey] ?? (kind === 'point' ? 'PT' : '');
+  const pre = prefix ? prefix + '-' : '';
   let n = p[nextKey] || 1, code;
   for (;;) { code = pre + String(n).padStart(3, '0'); if (!used.has(code)) break; n++; }
   return { code, n };

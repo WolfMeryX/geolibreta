@@ -63,10 +63,10 @@ export async function viewMap({ query }) {
       if (s.lat == null) continue;
       bounds.push([s.lat, s.lon]);
       const ic = document.createElement('div');
-      ic.className = 'mk-stop' + (S.activeStop?.id === s.id ? ' active' : '');
+      ic.className = 'mk-stop' + (S.activeStop?.id === s.id ? ' active' : '') + (s.kind === 'punto' ? ' pt' : '');
       ic.textContent = s.code;
       L.marker([s.lat, s.lon], { icon: L.divIcon({ className: 'mk', html: ic, iconSize: null, iconAnchor: [0, 0] }), zIndexOffset: 500 })
-        .bindPopup(() => popup(s.code + (s.title ? ' · ' + s.title : ''), [fmtUTM(s.lat, s.lon), s.unit], '#/stop/' + s.id))
+        .bindPopup(() => popup(s.code + (s.title ? ' · ' + s.title : ''), [fmtUTM(s.lat, s.lon), s.unit, s.kind === 'punto' && s.description], '#/stop/' + s.id))
         .addTo(stopsL);
     }
     for (const st of data.structures) {
