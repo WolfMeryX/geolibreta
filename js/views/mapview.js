@@ -132,7 +132,11 @@ export async function viewMap({ query }) {
 
     const toggleStructs = () => {
       const z = map.getZoom();
-      el.classList.toggle('zoom-far', z < 14);
+      el.classList.toggle('zoom-far', z < 14);   // muestras
+      // Símbolos de estructura: más grandes al alejarse, para que se distingan sobre la imagen satelital.
+      // Solo se ocultan a escala regional (zoom < 11, decenas de km en pantalla), donde se amontonarían.
+      el.style.setProperty('--sym', z >= 16 ? 1 : z >= 15 ? 1.15 : z >= 14 ? 1.3 : 1.5);
+      el.classList.toggle('sym-off', z < 11);
     };
     map.on('zoomend', toggleStructs);
 
