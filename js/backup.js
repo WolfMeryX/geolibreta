@@ -2,20 +2,21 @@
 //  1. Papelera e historial de versiones (db.js): deshacen borrados y ediciones.
 //  2. Puntos de restauración: copia de todos los datos (sin las imágenes) en una base aparte del navegador,
 //     tomada unos segundos después de cada cambio y al cerrar la app.
-//  3. En el APK: carpeta Documentos/GeoLibreta/respaldo con datos.json, historial diario y todas las fotos.
+//  3. En el APK: carpeta Documentos/GeoFieldbook/backup con datos.json, historial diario y todas las fotos.
 //     Queda fuera de la app, así que sobrevive si se desinstala o se borran sus datos.
 import * as db from './db.js';
 import { DATA_STORES } from './db.js';
 import { S } from './state.js';
-import { isNative, writeBlob, writeText, readText, readBlob, exists, list, remove, rename, ROOT } from './native.js';
+import { isNative, writeBlob, writeText, readText, readBlob, exists, list, remove, rename, ROOT, OLD_ROOT } from './native.js';
 import { isoLocal } from './ui.js';
+import { tr } from './i18n.js';
 
 const SNAP_DB = 'geolibreta-respaldos';
 const KEEP_RECENT = 24;          // puntos de restauración recientes que se conservan siempre
 const KEEP_DAYS = 60;            // además, uno por día durante 60 días
 const KEEP_PINNED_DAYS = 120;    // los anteriores a un borrado grande se guardan más tiempo
 const DEBOUNCE_MS = 15e3, MAX_WAIT_MS = 2 * 60e3;
-export const FOLDER_DEFAULT = `${ROOT}/respaldo`;
+export const FOLDER_DEFAULT = `${ROOT}/backup`;
 
 export const backup = { lastSnapshot: 0, lastFolder: 0, folder: null, error: null, running: false, integrity: null };
 const notify = () => window.dispatchEvent(new Event('geo:backup'));
@@ -114,23 +115,7 @@ export async function takeSnapshot(reason = 'auto') {
 }
 
 // ---- Carpeta en el teléfono (solo APK) ----
-const LEEME = `GeoLibreta — respaldo automático
-=================================
-
-Esta carpeta la escribe la app sola, unos segundos después de cada cambio.
-
-datos.json            todos los proyectos, paradas, estructuras y muestras (estado más reciente)
-historial/            una copia de datos.json por día (últimos ${KEEP_DAYS} días)
-                      y copias "antes_de_borrar" cuando desaparecen muchos registros de una vez
-fotos/                todas las fotos, una por archivo (el nombre es el identificador de la foto)
-
-Para recuperar los datos (por ejemplo, en un teléfono nuevo o después de reinstalar):
-  GeoLibreta › Más › Respaldos › Importar respaldo › elige datos.json
-  y después, cuando lo pida, selecciona todas las fotos de la carpeta fotos/.
-
-También puedes copiar esta carpeta completa al computador por cable USB.
-Los datos quedan en el teléfono: copia esta carpeta (o un respaldo .zip) fuera del teléfono con frecuencia.
-`;
+const LEEME = tr('GeoFieldbook — respaldo automático\n=================================\n\nEsta carpeta la escribe la app sola, unos segundos después de cada cambio.\n\ndatos.json            todos los proyectos, paradas, estructuras y muestras (estado más reciente)\nhistorial/            una copia de datos.json por día (últimos {0} días)\n                      y copias "antes_de_borrar" cuando desaparecen muchos registros de una vez\nfotos/                todas las fotos, una por archivo (el nombre es el identificador de la foto)\n\nPara recuperar los datos (por ejemplo, en un teléfono nuevo o después de reinstalar):\n  GeoFieldbook › Más › Respaldos › Importar respaldo › elige datos.json\n  y después, cuando lo pida, selecciona todas las fotos de la carpeta fotos/.\n\nTambién puedes copiar esta carpeta completa al computador por cable USB.\nLos datos quedan en el teléfono: copia esta carpeta (o un respaldo .zip) fuera del teléfono con frecuencia.\n', KEEP_DAYS);
 
 async function writeFolder(dir, fileJson, counts, drop) {
   const day = isoLocal(Date.now()).slice(0, 10);
@@ -160,7 +145,7 @@ export async function syncFolder(fileJson, counts, drop) {
     // Si la carpeta la creó una instalación anterior de la app, Android no deja sobrescribirla: se usa otra.
     if (dir !== FOLDER_DEFAULT) throw e;
     console.warn('Carpeta de respaldo no escribible, se usa otra', e);
-    dir = `${ROOT}/respaldo_${isoLocal(Date.now()).slice(0, 10)}`;
+    dir = `${ROOT}/backup_${isoLocal(Date.now()).slice(0, 10)}`;
     await db.setMeta('backupDir', dir);
     await writeFolder(dir, fileJson, counts, drop);
   }
@@ -220,8 +205,32 @@ export async function checkIntegrity() {
   return backup.integrity;
 }
 
+// 1.5.1: la carpeta pasó de Documentos/GeoLibreta (respaldo, exportaciones) a Documentos/GeoFieldbook (backup, exports).
+// Se intenta mover entera. Si Android no lo permite (p. ej. la creó una instalación anterior), se deja donde está
+// y el primer respaldo de la sesión escribe todo de nuevo (datos y fotos) en la carpeta nueva.
+async function moveOldFolder() {
+  if (!isNative || await db.getMeta('folderMoved', false)) return;
+  let moved = false;
+  if (await exists(OLD_ROOT) && !await exists(ROOT)) {
+    try { await rename(OLD_ROOT, ROOT); moved = true; } catch (e) { console.warn('No se pudo mover la carpeta antigua', e); }
+  }
+  if (moved) {
+    for (const n of await list(ROOT)) {
+      const to = n === 'exportaciones' ? 'exports' : n.replace(/^respaldo/, 'backup');
+      if (to !== n) { try { await rename(`${ROOT}/${n}`, `${ROOT}/${to}`); } catch (e) { console.warn('No se pudo renombrar ' + n, e); } }
+    }
+  }
+  const old = await db.getMeta('backupDir', null);
+  const dir = old && moved ? old.replace(`${OLD_ROOT}/respaldo`, `${ROOT}/backup`) : FOLDER_DEFAULT;
+  await db.setMeta('backupDir', dir.startsWith(ROOT + '/') && await exists(dir) ? dir : FOLDER_DEFAULT);
+  if (moved) await remove(`${FOLDER_DEFAULT}/LEEME.txt`);   // se reescribe con el nombre nuevo
+  await db.setMeta('folderBackup', null);                    // fuerza escribir la carpeta en el primer respaldo
+  await db.setMeta('folderMoved', moved ? 'moved' : 'new');
+}
+
 export async function initBackups() {
   try {
+    await moveOldFolder();
     const purged = await db.purgeOld();
     if (isNative && purged.some(p => p.store === 'photos')) {
       const dir = await db.getMeta('backupDir', FOLDER_DEFAULT);

@@ -4,19 +4,20 @@
 //  - mapas propios: zip de teselas XYZ generado en QGIS (ortofotos, mapas geológicos…).
 // Sin señal, si falta una tesela se dibuja ampliada la del zoom inferior más cercana que esté guardada.
 import { readZip } from './zip.js';
+import { tr } from './i18n.js';
 
 export const BASES = {
   sat: {
-    name: 'Satélite', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    maxNativeZoom: 18, download: true, kbPerTile: 22, attribution: 'Imágenes © Esri, Maxar, Earthstar Geographics',
+    name: tr('Satélite'), url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    maxNativeZoom: 18, download: true, kbPerTile: 22, attribution: tr('Imágenes © Esri, Maxar, Earthstar Geographics'),
   },
   topo: {
-    name: 'Topográfico', url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', subdomains: 'abc',
-    maxNativeZoom: 17, download: true, kbPerTile: 28, attribution: '© OpenStreetMap, SRTM · estilo © OpenTopoMap (CC-BY-SA)',
+    name: tr('Topográfico'), url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', subdomains: 'abc',
+    maxNativeZoom: 17, download: true, kbPerTile: 28, attribution: tr('© OpenStreetMap, SRTM · estilo © OpenTopoMap (CC-BY-SA)'),
   },
   osm: {
-    name: 'Calles (OSM)', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-    maxNativeZoom: 19, download: false, kbPerTile: 15, attribution: '© colaboradores de OpenStreetMap',
+    name: tr('Calles (OSM)'), url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    maxNativeZoom: 19, download: false, kbPerTile: 15, attribution: tr('© colaboradores de OpenStreetMap'),
   },
 };
 export const MAX_AREA_TILES = 6000;
@@ -154,7 +155,7 @@ const OfflineLayer = L.TileLayer.extend({
     tile.setAttribute('role', 'presentation');
     const o = this.options;
     tileSrc(o.cacheId, o.def, coords.z, coords.x, coords.y, o.custom).then(src => {
-      if (!src) { done(new Error('Tesela no disponible sin conexión'), tile); return; }
+      if (!src) { done(new Error(tr('Tesela no disponible sin conexión')), tile); return; }
       const free = () => { if (src.startsWith('blob:')) URL.revokeObjectURL(src); };
       tile.onload = () => { free(); done(null, tile); };
       tile.onerror = e => { free(); done(e, tile); };
@@ -289,12 +290,12 @@ export async function listCustomLayers() { return (await req((await store('layer
 export async function saveCustomLayer(meta) { await req((await store('layers', 'readwrite')).put(meta)); }
 
 export async function importTilesZip(file, { name, tms } = {}, onProgress) {
-  if (/\.mbtiles$/i.test(file.name)) throw new Error('Los archivos .mbtiles no se pueden leer: en QGIS usa "Generar teselas XYZ (Directorio)" y comprime la carpeta en .zip');
+  if (/\.mbtiles$/i.test(file.name)) throw new Error(tr('Los archivos .mbtiles no se pueden leer: en QGIS usa "Generar teselas XYZ (Directorio)" y comprime la carpeta en .zip'));
   const zip = await readZip(file);
   const re = /(?:^|\/)(\d{1,2})\/(\d+)\/(\d+)\.(png|jpe?g|webp)$/i;
   const found = [];
   for (const n of zip.names) { const m = n.match(re); if (m) found.push({ n, z: +m[1], x: +m[2], y: +m[3], ext: m[4].toLowerCase() }); }
-  if (!found.length) throw new Error('El .zip no tiene teselas con la estructura {z}/{x}/{y}.png');
+  if (!found.length) throw new Error(tr('El .zip no tiene teselas con la estructura {z}/{x}/{y}.png'));
   if (tms == null) tms = zip.names.some(n => /tilemapresource\.xml$/i.test(n));   // gdal2tiles usa TMS
   const id = 'c' + Date.now();
   let zmin = 99, zmax = 0;

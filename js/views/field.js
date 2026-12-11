@@ -9,19 +9,20 @@ import { fmtUTM, structValue } from '../fmt.js';
 import { openCamera } from '../camera.js';
 import { backup } from '../backup.js';
 import { isNative } from '../native.js';
+import { tr, trv } from '../i18n.js';
 
 const POINT_KINDS = ['Contacto', 'Estructura', 'Alteración', 'Mineralización', 'Observación'];
 const distTxt = d => d > 1000 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m';
-const agoTxt = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'recién creada' : m < 120 ? `hace ${m} min` : 'desde las ' + fmtTime(t); };
+const agoTxt = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? tr('recién creada') : m < 120 ? tr('hace {0} min', m) : tr('desde las ') + fmtTime(t); };
 
 // Lectura GPS en vivo para las hojas rápidas (promedia mientras la hoja está abierta)
 function gpsLive(avg) {
   const el = h('div', { class: 'loc-live fd-gps' });
   const draw = () => {
     const r = avg.result();
-    if (!r) { el.replaceChildren(h('span', { class: 'muted' }, gps.error || 'Esperando señal GPS…')); return; }
+    if (!r) { el.replaceChildren(h('span', { class: 'muted' }, gps.error || tr('Esperando señal GPS…'))); return; }
     const q = r.acc <= 5 ? 'ok' : r.acc <= 15 ? 'mid' : 'bad';
-    el.replaceChildren(h('div', { class: 'loc-row' }, h('span', { class: 'acc ' + q }, `±${Math.round(r.acc)} m`), h('span', { class: 'muted small' }, `${r.nFix} lectura${r.nFix > 1 ? 's' : ''}`)),
+    el.replaceChildren(h('div', { class: 'loc-row' }, h('span', { class: 'acc ' + q }, `±${Math.round(r.acc)} m`), h('span', { class: 'muted small' }, tr('{0} lectura{1}', r.nFix, r.nFix > 1 ? 's' : ''))),
       h('div', { class: 'mono small' }, fmtUTM(r.lat, r.lon)));
   };
   const off = onGPS(draw);
@@ -36,17 +37,17 @@ export function quickStop({ onDone } = {}) {
   let info = null, saving = false;
   const codeIn = h('input', { class: 'mono', autocapitalize: 'characters', autocomplete: 'off' });
   peekCode('stop').then(r => { info = r; if (!codeIn.value) codeIn.value = r.code; });
-  const unit = h('input', { placeholder: 'Opcional', autocomplete: 'off' });
-  const api = sheet('Nueva parada', () => h('div', { class: 'stack' },
+  const unit = h('input', { placeholder: tr('Opcional'), autocomplete: 'off' });
+  const api = sheet(tr('Nueva parada'), () => h('div', { class: 'stack' },
     live.el,
-    h('div', { class: 'grid2' }, field('Código', codeIn), field('Litología / unidad', unit)),
-    h('p', { class: 'muted small' }, 'Mientras la hoja está abierta, el GPS sigue promediando. Puedes guardar cuando quieras.'),
-    h('button', { class: 'btn primary xl', onclick: save }, icon('check'), 'Guardar parada')),
+    h('div', { class: 'grid2' }, field(tr('Código'), codeIn), field(tr('Litología / unidad'), unit)),
+    h('p', { class: 'muted small' }, tr('Mientras la hoja está abierta, el GPS sigue promediando. Puedes guardar cuando quieras.')),
+    h('button', { class: 'btn primary xl', onclick: save }, icon('check'), tr('Guardar parada'))),
   { onClose: () => { avg.stop(); live.off(); } });
   async function save() {
     if (saving) return;
     const loc = avg.result() || freshFix(60000);
-    if (!loc && !confirm('Todavía no hay posición GPS. ¿Guardar la parada sin coordenadas? Podrás agregarlas después.')) return;
+    if (!loc && !confirm(tr('Todavía no hay posición GPS. ¿Guardar la parada sin coordenadas? Podrás agregarlas después.'))) return;
     saving = true;
     info = info || await peekCode('stop');
     const stop = await db.put('stops', {
@@ -58,7 +59,7 @@ export function quickStop({ onDone } = {}) {
     await setActiveStop(stop);
     api.close();
     vibrate(S.settings.vibrate ? 30 : 0);
-    toast(`Parada ${stop.code} creada y activa`);
+    toast(tr('Parada {0} creada y activa', stop.code));
     onDone ? onDone(stop) : go('#/');
   }
   return api;
@@ -69,7 +70,7 @@ export async function quickSample(stop, { onDone } = {}) {
   const { code, n } = await peekCode('sample');
   const sm = { projectId: S.project.id, code, stopId: stop?.id || null, type: S.settings.sampleTypes[0], analyses: [], results: [], structureIds: [], tags: [], attrs: {}, lab: {}, datetime: Date.now() };
   const codeIn = h('input', { class: 'mono', value: code, autocapitalize: 'characters', autocomplete: 'off' });
-  const lith = h('input', { placeholder: 'Litología o descripción corta (opcional)' });
+  const lith = h('input', { placeholder: tr('Litología o descripción corta (opcional)') });
   let busy = false;
   const save = async withPhoto => {
     if (busy) return;
@@ -81,17 +82,17 @@ export async function quickSample(stop, { onDone } = {}) {
     await db.put('samples', sm);
     if (sm.code === code) await commitCode('sample', n);
     api.close();
-    toast(`Muestra ${sm.code} guardada${stop ? ' → ' + stop.code : ''}`, { action: 'Deshacer', onAction: async () => { await deleteSample(sm.id); toast('Muestra eliminada'); onDone && onDone(); } });
-    if (withPhoto) openCamera({ stopId: sm.stopId, stopCode: stop?.code, parentType: 'sample', parentId: sm.id, extra: `Muestra ${sm.code}`, title: 'Foto · ' + sm.code, onClose: () => onDone && onDone() });
+    toast(tr('Muestra {0} guardada{1}', sm.code, stop ? ' → ' + stop.code : ''), { action: tr('Deshacer'), onAction: async () => { await deleteSample(sm.id); toast(tr('Muestra eliminada')); onDone && onDone(); } });
+    if (withPhoto) openCamera({ stopId: sm.stopId, stopCode: stop?.code, parentType: 'sample', parentId: sm.id, extra: tr('Muestra {0}', sm.code), title: tr('Foto · ') + sm.code, onClose: () => onDone && onDone() });
     else onDone && onDone();
   };
-  const api = sheet(stop ? `Muestra en ${stop.code}` : 'Muestra sin parada', () => h('div', { class: 'stack' },
-    field('Código', codeIn),
-    field('Tipo', chipGroup(S.settings.sampleTypes.map(t => ({ value: t, label: t })), sm.type, v => { sm.type = v; })),
-    field('Litología', lith),
+  const api = sheet(stop ? tr('Muestra en {0}', stop.code) : tr('Muestra sin parada'), () => h('div', { class: 'stack' },
+    field(tr('Código'), codeIn),
+    field(tr('Tipo'), chipGroup(S.settings.sampleTypes.map(t => ({ value: t, label: trv(t) })), sm.type, v => { sm.type = v; })),
+    field(tr('Litología'), lith),
     h('div', { class: 'btn-row' },
-      h('button', { class: 'btn', onclick: () => save(false) }, icon('check', 18), 'Guardar'),
-      h('button', { class: 'btn primary', onclick: () => save(true) }, icon('camera', 18), 'Guardar + foto'))));
+      h('button', { class: 'btn', onclick: () => save(false) }, icon('check', 18), tr('Guardar')),
+      h('button', { class: 'btn primary', onclick: () => save(true) }, icon('camera', 18), tr('Guardar + foto')))));
   return api;
 }
 
@@ -99,7 +100,7 @@ async function savePoint({ category, note, loc }) {
   loc = loc || freshFix(60000);
   const { code, n } = await peekCode('point');
   const p = await db.put('stops', {
-    projectId: S.project.id, kind: 'punto', code, title: category, unit: '', description: note || '', tags: [], attrs: {}, datetime: Date.now(),
+    projectId: S.project.id, kind: 'punto', code, title: tr(category), unit: '', description: note || '', tags: [], attrs: {}, datetime: Date.now(),
     lat: loc?.lat ?? null, lon: loc?.lon ?? null, alt: loc?.alt ?? null, acc: loc?.acc ?? null, nFix: loc ? loc.nFix || 1 : 0, locSource: loc ? 'gps' : null,
   });
   await commitCode('point', n);
@@ -108,7 +109,7 @@ async function savePoint({ category, note, loc }) {
 
 // Nota con hora: se agrega a la descripción de la parada activa; sin parada, queda como punto GPS.
 export function quickNote(stop, { onDone } = {}) {
-  const ta = h('textarea', { rows: 4, placeholder: 'Lo que viste… (el micrófono del teclado sirve para dictar)' });
+  const ta = h('textarea', { rows: 4, placeholder: tr('Lo que viste… (el micrófono del teclado sirve para dictar)') });
   let busy = false;
   const save = async () => {
     const text = ta.value.trim();
@@ -122,23 +123,23 @@ export function quickNote(stop, { onDone } = {}) {
       await db.put('stops', st);
       if (S.activeStop?.id === st.id) await setActiveStop(st);
       api.close();
-      toast(`Nota agregada a ${st.code}`, { action: 'Deshacer', onAction: async () => {
+      toast(tr('Nota agregada a {0}', st.code), { action: tr('Deshacer'), onAction: async () => {
         const cur = await db.get('stops', st.id);
         cur.description = prev; await db.put('stops', cur);
         if (S.activeStop?.id === cur.id) await setActiveStop(cur);
-        toast('Nota quitada'); onDone && onDone();
+        toast(tr('Nota quitada')); onDone && onDone();
       } });
     } else {
       const p = await savePoint({ category: 'Nota', note: text });
       api.close();
-      toast(`Nota guardada como punto ${p.code}${p.lat == null ? ' (sin GPS)' : ''}`);
+      toast(tr('Nota guardada como punto {0}{1}', p.code, p.lat == null ? tr(' (sin GPS)') : ''));
     }
     onDone && onDone();
   };
-  const api = sheet(stop ? `Nota en ${stop.code}` : 'Nota sin parada activa', () => h('div', { class: 'stack' },
-    !stop && h('p', { class: 'muted small' }, 'No hay parada activa: la nota se guarda como punto GPS de paso, con tu posición actual.'),
+  const api = sheet(stop ? tr('Nota en {0}', stop.code) : tr('Nota sin parada activa'), () => h('div', { class: 'stack' },
+    !stop && h('p', { class: 'muted small' }, tr('No hay parada activa: la nota se guarda como punto GPS de paso, con tu posición actual.')),
     ta,
-    h('button', { class: 'btn primary xl', onclick: save }, icon('check'), 'Guardar nota')));
+    h('button', { class: 'btn primary xl', onclick: save }, icon('check'), tr('Guardar nota'))));
   setTimeout(() => ta.focus(), 60);
   return api;
 }
@@ -148,24 +149,24 @@ export function quickPoint({ onDone } = {}) {
   const avg = createAverager();
   const live = gpsLive(avg);
   let cat = 'Observación', busy = false;
-  const note = h('input', { placeholder: 'Nota corta (opcional)' });
+  const note = h('input', { placeholder: tr('Nota corta (opcional)') });
   const save = async () => {
     if (busy) return;
     const loc = avg.result() || freshFix(60000);
-    if (!loc) { toast('Todavía no hay posición GPS'); return; }
+    if (!loc) { toast(tr('Todavía no hay posición GPS')); return; }
     busy = true;
     const p = await savePoint({ category: cat, note: note.value.trim(), loc });
     api.close();
     vibrate(S.settings.vibrate ? 30 : 0);
-    toast(`Punto ${p.code} · ${cat}`, { action: 'Deshacer', onAction: async () => { await deleteStop(p.id); toast('Punto eliminado'); onDone && onDone(); } });
+    toast(tr('Punto {0} · {1}', p.code, tr(cat)), { action: tr('Deshacer'), onAction: async () => { await deleteStop(p.id); toast(tr('Punto eliminado')); onDone && onDone(); } });
     onDone && onDone();
   };
-  const api = sheet('Punto GPS de paso', () => h('div', { class: 'stack' },
+  const api = sheet(tr('Punto GPS de paso'), () => h('div', { class: 'stack' },
     live.el,
-    field('Qué es', chipGroup(POINT_KINDS.map(k => ({ value: k, label: k })), cat, v => { cat = v; })),
-    field('Nota', note),
-    h('p', { class: 'muted small' }, 'No crea parada ni cambia la activa; tiene su propia numeración (PT-001…). Aparece en el mapa y en las exportaciones.'),
-    h('button', { class: 'btn primary xl', onclick: save }, icon('flag'), 'Guardar punto')),
+    field(tr('Qué es'), chipGroup(POINT_KINDS.map(k => ({ value: k, label: tr(k) })), cat, v => { cat = v; })),
+    field(tr('Nota'), note),
+    h('p', { class: 'muted small' }, tr('No crea parada ni cambia la activa; tiene su propia numeración (PT-001…). Aparece en el mapa y en las exportaciones.')),
+    h('button', { class: 'btn primary xl', onclick: save }, icon('flag'), tr('Guardar punto'))),
   { onClose: () => { avg.stop(); live.off(); } });
   return api;
 }
@@ -196,8 +197,8 @@ export async function viewField() {
       if (!fix || stop.lat == null) { dist.replaceChildren(); return; }
       const d = haversine(stop.lat, stop.lon, fix.lat, fix.lon);
       dist.replaceChildren(d > Math.max(150, fix.acc * 3)
-        ? h('div', { class: 'banner warn' }, h('span', null, `Estás a ${distTxt(d)} de ${stop.code}. ¿Ya seguiste camino?`),
-          h('button', { class: 'btn sm', onclick: finish }, 'Terminarla'), h('button', { class: 'btn sm primary', onclick: () => quickStop() }, 'Nueva aquí'))
+        ? h('div', { class: 'banner warn' }, h('span', null, tr('Estás a {0} de {1}. ¿Ya seguiste camino?', distTxt(d), stop.code)),
+          h('button', { class: 'btn sm', onclick: finish }, tr('Terminarla')), h('button', { class: 'btn sm primary', onclick: () => quickStop() }, tr('Nueva aquí')))
         : '');
     };
     drawSince(); drawDist();
@@ -206,7 +207,7 @@ export async function viewField() {
     S.cleanup.push(() => { clearInterval(iv); off(); });
     async function finish() {
       await setActiveStop(null);
-      toast(`${stop.code} terminada: ${E.length} medición(es), ${M.length} muestra(s), ${F.length} foto(s)`, { ms: 4000 });
+      toast(tr('{0} terminada: {1} medición(es), {2} muestra(s), {3} foto(s)', stop.code, E.length, M.length, F.length), { ms: 4000 });
       refresh();
     }
     const recent = [
@@ -215,28 +216,28 @@ export async function viewField() {
     ].sort((a, b) => b.t - a.t).slice(0, 6);
     head = h('div', { class: 'card pad fd-stop' },
       h('div', { class: 'fd-stop-top' },
-        h('span', { class: 'fd-label' }, 'Parada activa'), since),
+        h('span', { class: 'fd-label' }, tr('Parada activa')), since),
       h('a', { class: 'fd-stop-name', href: '#/stop/' + stop.id },
-        h('span', { class: 'code lg' }, stop.code), h('span', { class: 'ellipsis' }, stop.unit || stop.title || h('span', { class: 'muted' }, 'sin litología'))),
+        h('span', { class: 'code lg' }, stop.code), h('span', { class: 'ellipsis' }, stop.unit || stop.title || h('span', { class: 'muted' }, tr('sin litología')))),
       h('div', { class: 'badges' }, badge('compass', E.length, 'mediciones'), badge('rock', M.length, 'muestras'), badge('camera', F.length, 'fotos'), badge('note', notes, 'notas')),
       recent.length > 0 && h('div', { class: 'fd-recent' }, recent.map(r => r.el)),
       dist,
-      h('button', { class: 'btn fd-finish', onclick: finish }, 'Terminar parada y seguir', icon('next', 18)));
+      h('button', { class: 'btn fd-finish', onclick: finish }, tr('Terminar parada y seguir'), icon('next', 18)));
   } else {
     head = h('div', { class: 'fd-nostop' },
-      h('button', { class: 'btn primary xl fd-new', onclick: () => quickStop() }, icon('pin'), 'Nueva parada aquí'),
-      h('p', { class: 'muted small center' }, 'Al llegar al afloramiento: el GPS y el código son automáticos. Lo que captures queda en esa parada.'));
+      h('button', { class: 'btn primary xl fd-new', onclick: () => quickStop() }, icon('pin'), tr('Nueva parada aquí')),
+      h('p', { class: 'muted small center' }, tr('Al llegar al afloramiento: el GPS y el código son automáticos. Lo que captures queda en esa parada.')));
   }
 
-  const photoCtx = stop ? { stopId: stop.id, stopCode: stop.code, parentType: 'stop', parentId: stop.id, title: 'Foto · ' + stop.code } : { title: 'Foto sin parada' };
+  const photoCtx = stop ? { stopId: stop.id, stopCode: stop.code, parentType: 'stop', parentId: stop.id, title: tr('Foto · ') + stop.code } : { title: tr('Foto sin parada') };
   const big = (ic, label, attrs, cls = '') => h(attrs.href ? 'a' : 'button', { class: 'fd-btn ' + cls, ...attrs }, icon(ic, 30), h('span', null, label));
   const grid = h('div', { class: 'fd-grid' },
-    big('compass', 'Medir', { href: '#/measure' }, 'primary'),
-    big('camera', 'Foto', { onclick: () => openCamera({ ...photoCtx, onClose: n => n && refresh() }) }),
-    big('rock', 'Muestra', { onclick: () => quickSample(stop, { onDone: refresh }) }),
-    big('note', 'Nota', { onclick: () => quickNote(stop, { onDone: refresh }) }),
-    big('flag', 'Punto GPS', { onclick: () => quickPoint({ onDone: refresh }) }),
-    big('layers', 'Clasificar roca', { href: '#/analysis?tab=rocks' + (stop ? '&stops=' + stop.id : '') }));
+    big('compass', tr('Medir'), { href: '#/measure' }, 'primary'),
+    big('camera', tr('Foto'), { onclick: () => openCamera({ ...photoCtx, onClose: n => n && refresh() }) }),
+    big('rock', tr('Muestra'), { onclick: () => quickSample(stop, { onDone: refresh }) }),
+    big('note', tr('Nota'), { onclick: () => quickNote(stop, { onDone: refresh }) }),
+    big('flag', tr('Punto GPS'), { onclick: () => quickPoint({ onDone: refresh }) }),
+    big('layers', tr('Clasificar roca'), { href: '#/analysis?tab=rocks' + (stop ? '&stops=' + stop.id : '') }));
 
   // --- hoy: paradas para retomar y puntos de paso ---
   const todays = data.stops.filter(x => dayKey(x.datetime) === today).reverse();
@@ -245,22 +246,22 @@ export async function viewField() {
     const n = of(data.structures, x.id).length + of(data.samples, x.id).length + of(data.photos, x.id).length;
     return h(pt ? 'a' : 'button', {
       class: 'row' + (stop?.id === x.id ? ' on' : ''),
-      ...(pt ? { href: '#/stop/' + x.id } : { onclick: async () => { if (stop?.id === x.id) return; await setActiveStop(x); toast(x.code + ' es la parada activa'); refresh(); } }),
+      ...(pt ? { href: '#/stop/' + x.id } : { onclick: async () => { if (stop?.id === x.id) return; await setActiveStop(x); toast(x.code + tr(' es la parada activa')); refresh(); } }),
     },
     h('span', { class: 'row-icon' }, icon(pt ? 'flag' : 'pin', 18)),
     h('span', { class: 'row-main' }, h('span', null, h('b', null, x.code), ' ', x.unit || x.title || ''), x.description && pt && h('small', { class: 'muted ellipsis' }, x.description)),
     h('span', { class: 'row-side muted' }, fmtTime(x.datetime) + (n ? ` · ${n}` : '')),
     !pt && stop?.id !== x.id && h('span', { class: 'badge' }, 'activar'));
-  })) : emptyState('Hoy todavía no hay paradas.');
+  })) : emptyState(tr('Hoy todavía no hay paradas.'));
 
   return h('div', { class: 'page narrow field-home' },
     backup.integrity && h('a', { class: 'banner warn', href: '#/backups' }, icon('shield', 18),
-      h('span', null, `Faltan ${backup.integrity.missing} registro(s) del respaldo automático. `, h('b', null, 'Revisar'))),
+      h('span', null, tr('Faltan {0} registro(s) del respaldo automático. ', backup.integrity.missing), h('b', null, tr('Revisar')))),
     needBackup && h('a', { class: 'banner warn', href: '#/io' }, icon('download', 18),
-      h('span', null, lastBackup ? `Último respaldo .zip hace ${Math.floor((Date.now() - lastBackup) / 864e5)} día(s). ` : 'Aún no has exportado un respaldo. ', h('b', null, 'Respaldar'))),
+      h('span', null, lastBackup ? tr('Último respaldo .zip hace {0} día(s). ', Math.floor((Date.now() - lastBackup) / 864e5)) : tr('Aún no has exportado un respaldo. '), h('b', null, tr('Respaldar')))),
     head,
     grid,
-    stop && h('button', { class: 'btn block fd-new2', onclick: () => quickStop() }, icon('pin', 18), 'Nueva parada aquí'),
-    h('h3', { class: 'day-head' }, 'Hoy'),
+    stop && h('button', { class: 'btn block fd-new2', onclick: () => quickStop() }, icon('pin', 18), tr('Nueva parada aquí')),
+    h('h3', { class: 'day-head' }, tr('Hoy')),
     dayList);
 }

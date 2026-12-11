@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 // Geología estructural. Vectores en marco [Este, Norte, Abajo]; las líneas se reducen al hemisferio inferior.
 export const RAD = Math.PI / 180, DEG = 180 / Math.PI;
 export const norm360 = a => ((a % 360) + 360) % 360;
@@ -52,7 +53,7 @@ export function lineOffPlane(dipDir, dip, trend, plunge) {
   return Math.asin(Math.min(1, Math.abs(dot(lineVec(trend, plunge), upNormal(dipDir, dip))))) * DEG;
 }
 
-export const SENSES = { normal: 'Normal', inversa: 'Inversa', dextral: 'Dextral', sinestral: 'Sinestral' };
+export const SENSES = { normal: tr('Normal'), inversa: tr('Inversa'), dextral: tr('Dextral'), sinestral: tr('Sinestral') };
 
 export function striaVec(st) {
   if (st.striaTrend != null && st.striaPlunge != null) return lineVec(st.striaTrend, st.striaPlunge);
@@ -71,10 +72,10 @@ export function faultKinematics(st) {
   const cd = dot(L, dv), cs = dot(L, s);
   let u;
   if (st.sense === 'normal' || st.sense === 'inversa') {
-    if (Math.abs(cd) < 0.03) return { error: 'Estría horizontal: indica dextral o sinestral' };
+    if (Math.abs(cd) < 0.03) return { error: tr('Estría horizontal: indica dextral o sinestral') };
     u = (st.sense === 'normal') === (cd > 0) ? L : neg(L);
   } else {
-    if (Math.abs(cs) < 0.03) return { error: 'Estría en la línea de máxima pendiente: indica normal o inversa' };
+    if (Math.abs(cs) < 0.03) return { error: tr('Estría en la línea de máxima pendiente: indica normal o inversa') };
     u = (st.sense === 'dextral') === (cs < 0) ? L : neg(L);
   }
   const P = unit(sub(n, u)), T = unit(add(n, u)), B = unit(cross(n, u));
@@ -82,7 +83,7 @@ export function faultKinematics(st) {
   const dipSlip = Math.abs(ud) > 0.17 ? (ud > 0 ? 'normal' : 'inversa') : null;
   const strikeSlip = Math.abs(us) > 0.17 ? (us < 0 ? 'dextral' : 'sinestral') : null;
   const parts = Math.abs(ud) >= Math.abs(us) ? [dipSlip, strikeSlip] : [strikeSlip, dipSlip];
-  const label = parts.filter(Boolean).map((p, i) => i === 0 ? p[0].toUpperCase() + p.slice(1) : p).join('-');
+  const label = parts.filter(Boolean).map(p => tr(p)).map((p, i) => i === 0 ? p[0].toUpperCase() + p.slice(1) : p).join('-');
   return { n, u, P, T, B, label, rake: lineRake(st.dipDir, st.dip, vecLine(L).trend, vecLine(L).plunge) };
 }
 

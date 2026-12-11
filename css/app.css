@@ -52,7 +52,13 @@ pre.err { white-space: pre-wrap; font-size: 12px; background: var(--soft); paddi
   background: var(--accent-soft); color: var(--accent); font-weight: 700; font-size: .88rem;
 }
 .tb-stop.none { background: var(--soft); color: var(--muted); font-weight: 500; }
-.gps-chip { display: inline-flex; align-items: center; gap: 5px; font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.gps-chip { display: inline-flex; align-items: center; gap: 5px; font: inherit; font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums;
+  background: none; border: 0; padding: 6px 2px; cursor: pointer; }
+/* Panel de posición GPS (toque en el indicador de GPS) */
+.pos-box { display: grid; gap: 2px; padding: 12px 16px; margin-bottom: 10px; border-radius: 12px; background: #0b1220; color: #67e8f9; }
+.pos-box small { color: #cbd5e1; font-size: .85rem; margin-bottom: 4px; }
+.pos-box b { font-size: clamp(1.45rem, 7.5vw, 2.1rem); line-height: 1.2; font-variant-numeric: tabular-nums; }
+.pos-box .pos-dd { color: #e2e8f0; font-size: .95rem; margin-top: 4px; font-variant-numeric: tabular-nums; }
 .gps-chip i { width: 9px; height: 9px; border-radius: 50%; background: #9ca3af; }
 .gps-chip.ok i { background: #16a34a; } .gps-chip.mid i { background: #f59e0b; } .gps-chip.bad i { background: #dc2626; }
 .gps-chip.ok, .gps-chip.mid, .gps-chip.bad { color: var(--fg); }

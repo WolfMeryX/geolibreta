@@ -1,6 +1,7 @@
 // Puente con Android cuando la app corre dentro del APK (Capacitor). En el navegador, isNative = false
 // y las funciones de archivos no se usan.
 import { Capacitor, registerPlugin, SystemBars } from '../vendor/capacitor/core.js';
+import { tr } from './i18n.js';
 
 export const isNative = Capacitor.isNativePlatform();
 const Filesystem = isNative ? registerPlugin('Filesystem') : null;
@@ -8,8 +9,11 @@ const Share = isNative ? registerPlugin('Share') : null;
 const Haptics = isNative ? registerPlugin('Haptics') : null;
 
 const DOCS = 'DOCUMENTS', CACHE = 'CACHE';
-export const ROOT = 'GeoLibreta';
-export const EXPORT_DIR = `${ROOT}/exportaciones`;
+// Desde 1.5.1 la carpeta es Documentos/GeoFieldbook; hasta 1.5.0 era Documentos/GeoLibreta (respaldo, exportaciones).
+// backup.js mueve la antigua al abrir la app.
+export const ROOT = 'GeoFieldbook';
+export const OLD_ROOT = 'GeoLibreta';
+export const EXPORT_DIR = `${ROOT}/exports`;
 
 function b64(blob) {
   return new Promise((res, rej) => {
@@ -52,7 +56,7 @@ export async function rename(from, to, directory = DOCS) {
   await Filesystem.rename({ from, to, directory, toDirectory: directory });
 }
 
-// Guarda en Documentos/GeoLibreta/exportaciones y abre el menú Compartir de Android.
+// Guarda en Documentos/GeoFieldbook/exports y abre el menú Compartir de Android.
 export async function saveAndShare(blob, name) {
   const path = `${EXPORT_DIR}/${name}`;
   await writeBlob(path, blob);
@@ -68,7 +72,7 @@ export async function saveAndShare(blob, name) {
 }
 export async function saveFile(blob, name) {
   await writeBlob(`${EXPORT_DIR}/${name}`, blob);
-  return `Documentos/${EXPORT_DIR}/${name}`;
+  return `${tr('Documentos')}/${EXPORT_DIR}/${name}`;
 }
 
 export function haptic(ms) {

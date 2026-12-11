@@ -4,27 +4,28 @@ import { S, typeById, loadState, emit } from '../state.js';
 import { h, icon, toast, go, sheet, sectionHead, fmtShortDate, fmtTime, objURL } from '../ui.js';
 import { structValue } from '../fmt.js';
 import { isNative } from '../native.js';
-import { backup, backupNow, listSnapshots, snapshotData, diffSnapshot, restoreSnapshot, readFolderBackup, checkIntegrity, collectData, countsOf } from '../backup.js';
+import { FOLDER_DEFAULT, backup, backupNow, listSnapshots, snapshotData, diffSnapshot, restoreSnapshot, readFolderBackup, checkIntegrity, collectData, countsOf } from '../backup.js';
 import { importFlow } from './io.js';
+import { tr } from '../i18n.js';
 
-const STORE_LABEL = { projects: 'proyectos', stops: 'paradas', structures: 'estructuras', samples: 'muestras', photos: 'fotos' };
+const STORE_LABEL = { projects: tr('proyectos'), stops: tr('paradas'), structures: tr('estructuras'), samples: tr('muestras'), photos: tr('fotos') };
 const FIELD = {
-  code: 'código', title: 'título', unit: 'unidad', description: 'descripción', lat: 'coordenadas', lon: 'coordenadas', alt: 'altitud', acc: 'precisión',
-  dipDir: 'dir. de manteo', dip: 'manteo', trend: 'azimut', plunge: 'inmersión', rake: 'pitch', sense: 'sentido', striaTrend: 'estría', striaPlunge: 'estría',
-  note: 'nota', tags: 'etiquetas', attrs: 'atributos', results: 'resultados', lab: 'laboratorio', type: 'tipo', typeId: 'tipo', geom: 'geometría',
-  lithology: 'litología', alteration: 'alteración', mineralization: 'mineralización', stopId: 'parada', analyses: 'análisis', weight: 'peso',
-  datetime: 'fecha', name: 'nombre', declination: 'declinación', confidence: 'confianza', structureIds: 'estructuras asociadas', caption: 'leyenda',
-  nextStop: 'contador de paradas', nextSample: 'contador de muestras', nextStructure: 'contador de estructuras', stopPrefix: 'prefijo', samplePrefix: 'prefijo',
+  code: tr('código'), title: tr('título'), unit: tr('unidad'), description: tr('descripción'), lat: tr('coordenadas'), lon: tr('coordenadas'), alt: tr('altitud'), acc: tr('precisión'),
+  dipDir: tr('dir. de manteo'), dip: tr('manteo'), trend: tr('azimut'), plunge: tr('inmersión'), rake: tr('pitch'), sense: tr('sentido'), striaTrend: tr('estría'), striaPlunge: tr('estría'),
+  note: tr('nota'), tags: tr('etiquetas'), attrs: tr('atributos'), results: tr('resultados'), lab: tr('laboratorio'), type: tr('tipo'), typeId: tr('tipo'), geom: tr('geometría'),
+  lithology: tr('litología'), alteration: tr('alteración'), mineralization: tr('mineralización'), stopId: tr('parada'), analyses: tr('análisis'), weight: tr('peso'),
+  datetime: tr('fecha'), name: tr('nombre'), declination: tr('declinación'), confidence: tr('confianza'), structureIds: tr('estructuras asociadas'), caption: tr('leyenda'),
+  nextStop: tr('contador de paradas'), nextSample: tr('contador de muestras'), nextStructure: tr('contador de estructuras'), stopPrefix: tr('prefijo'), samplePrefix: tr('prefijo'),
 };
-const REASON = { auto: 'automático', inicio: 'al abrir', manual: 'manual' };
+const REASON = { auto: tr('automático'), inicio: tr('al abrir'), manual: tr('manual') };
 
 function label(store, r) {
   if (!r) return '';
-  if (store === 'stops') return `Parada ${r.code}${r.title ? ' · ' + r.title : ''}`;
-  if (store === 'structures') return `Estructura #${r.num ?? '?'} ${typeById(r.typeId).abbr} ${structValue(r)}`;
-  if (store === 'samples') return `Muestra ${r.code}`;
-  if (store === 'photos') return 'Foto' + (r.caption ? ' · ' + r.caption : '');
-  if (store === 'projects') return `Proyecto ${r.name}`;
+  if (store === 'stops') return tr('Parada {0}{1}', r.code, r.title ? ' · ' + r.title : '');
+  if (store === 'structures') return tr('Estructura #{0} {1} {2}', r.num ?? '?', typeById(r.typeId).abbr, structValue(r));
+  if (store === 'samples') return tr('Muestra {0}', r.code);
+  if (store === 'photos') return tr('Foto') + (r.caption ? ' · ' + r.caption : '');
+  if (store === 'projects') return tr('Proyecto {0}', r.name);
   return store;
 }
 const when = ts => `${fmtShortDate(ts)} ${fmtTime(ts)}`;
@@ -45,33 +46,33 @@ async function afterRestore(msg) {
 }
 
 function snapshotSheet(meta) {
-  sheet('Punto de restauración · ' + when(meta.at), api => {
-    const body = h('div', { class: 'stack' }, h('p', { class: 'muted' }, 'Comparando con los datos actuales…'));
+  sheet(tr('Punto de restauración · ') + when(meta.at), api => {
+    const body = h('div', { class: 'stack' }, h('p', { class: 'muted' }, tr('Comparando con los datos actuales…')));
     (async () => {
       const data = await snapshotData(meta.id);
-      if (!data) { body.replaceChildren(h('p', null, 'No se encontraron los datos de este punto.')); return; }
+      if (!data) { body.replaceChildren(h('p', null, tr('No se encontraron los datos de este punto.'))); return; }
       const d = await diffSnapshot(data);
       const sum = o => Object.values(o).reduce((a, b) => a + b, 0);
       const line = o => Object.entries(o).filter(([, n]) => n).map(([k, n]) => `${n} ${STORE_LABEL[k]}`).join(', ') || 'nada';
       const restore = async mode => {
-        const what = mode === 'missing' ? 'agregar lo que falta' : 'volver a este punto';
-        if (!confirm(`¿${what[0].toUpperCase() + what.slice(1)}? No se borra nada: lo creado después se mantiene, y la versión actual de cada registro queda en "Cambios recientes".`)) return;
+        const what = mode === 'missing' ? tr('agregar lo que falta') : tr('volver a este punto');
+        if (!confirm(tr('¿{0}? No se borra nada: lo creado después se mantiene, y la versión actual de cada registro queda en "Cambios recientes".', what[0].toUpperCase() + what.slice(1)))) return;
         let photoBlob = null;
         if (isNative) { const f = await readFolderBackup().catch(() => null); photoBlob = f?.photoBlob; }
         const st = await restoreSnapshot(data, mode, photoBlob);
         api.close();
-        afterRestore(`Restaurado: ${st.agregados} agregados, ${st.revertidos} revertidos` + (st.fotosSinImagen ? ` · ${st.fotosSinImagen} foto(s) sin imagen disponible` : ''));
+        afterRestore(tr('Restaurado: {0} agregados, {1} revertidos', st.agregados, st.revertidos) + (st.fotosSinImagen ? tr(' · {0} foto(s) sin imagen disponible', st.fotosSinImagen) : ''));
       };
       body.replaceChildren(
-        h('p', null, h('b', null, 'Contenía: '), countsLine(meta.counts)),
-        h('p', null, h('b', null, 'Falta hoy: '), line(d.missing)),
-        h('p', null, h('b', null, 'Editado desde entonces: '), line(d.changed)),
-        h('p', { class: 'muted small' }, `Creado después de este punto (se mantiene): ${line(d.newer)}.`),
+        h('p', null, h('b', null, tr('Contenía: ')), countsLine(meta.counts)),
+        h('p', null, h('b', null, tr('Falta hoy: ')), line(d.missing)),
+        h('p', null, h('b', null, tr('Editado desde entonces: ')), line(d.changed)),
+        h('p', { class: 'muted small' }, tr('Creado después de este punto (se mantiene): {0}.', line(d.newer))),
         h('div', { class: 'btn-row wrap' },
-          h('button', { class: 'btn primary', disabled: !sum(d.missing), onclick: () => restore('missing') }, 'Recuperar lo que falta'),
-          h('button', { class: 'btn', disabled: !sum(d.missing) && !sum(d.changed), onclick: () => restore('revert') }, 'Volver a este punto')),
-        h('p', { class: 'muted small' }, 'Las imágenes de las fotos no van en los puntos de restauración: se recuperan desde la papelera' + (isNative ? ' o desde la carpeta de respaldo del teléfono.' : '. Para lo demás, usa un respaldo .zip.')));
-    })().catch(e => body.replaceChildren(h('p', { class: 'warn-text' }, 'Error: ' + e.message)));
+          h('button', { class: 'btn primary', disabled: !sum(d.missing), onclick: () => restore('missing') }, tr('Recuperar lo que falta')),
+          h('button', { class: 'btn', disabled: !sum(d.missing) && !sum(d.changed), onclick: () => restore('revert') }, tr('Volver a este punto'))),
+        h('p', { class: 'muted small' }, tr('Las imágenes de las fotos no van en los puntos de restauración: se recuperan desde la papelera') + (isNative ? tr(' o desde la carpeta de respaldo del teléfono.') : tr('. Para lo demás, usa un respaldo .zip.'))));
+    })().catch(e => body.replaceChildren(h('p', { class: 'warn-text' }, tr('Error: ') + e.message)));
     return body;
   });
 }
@@ -83,15 +84,15 @@ function versionSheet(v) {
       const cur = await db.get(v.store, v.recId);
       const diff = cur ? [...new Set(Object.keys({ ...cur, ...v.record }).filter(k => k !== 'updatedAt' && JSON.stringify(cur[k]) !== JSON.stringify(v.record[k])).map(k => FIELD[k] || k))] : [];
       body.replaceChildren(
-        h('p', null, `Versión guardada el ${when(v.savedAt)}, antes de editar el registro.`),
-        cur ? h('p', null, h('b', null, 'Distinto a la versión actual en: '), diff.join(', ') || 'nada (es igual a la actual)')
-          : h('p', { class: 'warn-text' }, 'El registro ya no existe (puede estar en la papelera).'),
+        h('p', null, tr('Versión guardada el {0}, antes de editar el registro.', when(v.savedAt))),
+        cur ? h('p', null, h('b', null, tr('Distinto a la versión actual en: ')), diff.join(', ') || tr('nada (es igual a la actual)'))
+          : h('p', { class: 'warn-text' }, tr('El registro ya no existe (puede estar en la papelera).')),
         h('button', { class: 'btn primary', disabled: !diff.length && !!cur, onclick: async () => {
-          if (!confirm('¿Restaurar esta versión? La versión actual quedará guardada en el historial.')) return;
+          if (!confirm(tr('¿Restaurar esta versión? La versión actual quedará guardada en el historial.'))) return;
           await db.put(v.store, structuredClone(v.record), { touch: true });
           api.close();
-          afterRestore('Versión restaurada');
-        } }, 'Restaurar esta versión'));
+          afterRestore(tr('Versión restaurada'));
+        } }, tr('Restaurar esta versión')));
     })();
     return body;
   });
@@ -105,36 +106,36 @@ export async function viewBackups() {
 
   // --- Estado ---
   const status = h('div', { class: 'card pad stack' },
-    sectionHead('Respaldo automático'),
-    h('p', { class: 'small' }, backup.lastSnapshot ? `Último punto de restauración: ${when(backup.lastSnapshot)}.` : 'Aún no hay puntos de restauración.',
-      ' Se guarda solo unos segundos después de cada cambio y al cerrar la app.'),
+    sectionHead(tr('Respaldo automático')),
+    h('p', { class: 'small' }, backup.lastSnapshot ? tr('Último punto de restauración: {0}.', when(backup.lastSnapshot)) : tr('Aún no hay puntos de restauración.'),
+      tr(' Se guarda solo unos segundos después de cada cambio y al cerrar la app.')),
     isNative
       ? h('p', { class: 'small' }, folderMeta
-        ? [`Carpeta en el teléfono: `, h('b', null, `Documentos/${folderMeta.dir}`), ` · actualizada ${when(folderMeta.at)}. Incluye datos.json, un historial diario y todas las fotos, y se conserva aunque desinstales la app.`]
-        : 'La carpeta Documentos/GeoLibreta/respaldo se crea con el primer respaldo.')
-      : h('p', { class: 'small warn-text' }, 'En el navegador los puntos de restauración quedan dentro del mismo navegador: protegen contra errores de la app, pero no si se borran los datos del navegador o se pierde el teléfono. Exporta un respaldo .zip con frecuencia.'),
-    h('p', { class: 'small muted' }, lastZip ? `Último respaldo .zip exportado: ${when(lastZip)}.` : 'Aún no has exportado un respaldo .zip para guardar fuera del teléfono.'),
-    backup.error && h('p', { class: 'small warn-text' }, 'El último respaldo automático falló: ' + backup.error),
+        ? [tr('Carpeta en el teléfono: '), h('b', null, tr('Documentos/{0}', folderMeta.dir)), tr(' · actualizada {0}. Incluye datos.json, un historial diario y todas las fotos, y se conserva aunque desinstales la app.', when(folderMeta.at))]
+        : tr('La carpeta Documentos/{0} se crea con el primer respaldo.', FOLDER_DEFAULT))
+      : h('p', { class: 'small warn-text' }, tr('En el navegador los puntos de restauración quedan dentro del mismo navegador: protegen contra errores de la app, pero no si se borran los datos del navegador o se pierde el teléfono. Exporta un respaldo .zip con frecuencia.')),
+    h('p', { class: 'small muted' }, lastZip ? tr('Último respaldo .zip exportado: {0}.', when(lastZip)) : tr('Aún no has exportado un respaldo .zip para guardar fuera del teléfono.')),
+    backup.error && h('p', { class: 'small warn-text' }, tr('El último respaldo automático falló: ') + backup.error),
     h('div', { class: 'btn-row wrap' },
-      h('button', { class: 'btn primary', onclick: async () => { toast('Respaldando…'); await backupNow(); toast(backup.error ? 'Error: ' + backup.error : 'Respaldo al día'); go('#/backups'); } }, icon('check', 18), 'Respaldar ahora'),
-      h('a', { class: 'btn', href: '#/io' }, icon('download', 18), 'Exportar .zip'),
+      h('button', { class: 'btn primary', onclick: async () => { toast(tr('Respaldando…')); await backupNow(); toast(backup.error ? tr('Error: ') + backup.error : tr('Respaldo al día')); go('#/backups'); } }, icon('check', 18), tr('Respaldar ahora')),
+      h('a', { class: 'btn', href: '#/io' }, icon('download', 18), tr('Exportar .zip')),
       isNative && h('button', { class: 'btn', onclick: async () => {
-        const f = await readFolderBackup().catch(e => { toast('Error: ' + e.message); return null; });
-        if (!f) { toast('No hay respaldo en la carpeta (o lo creó otra instalación: usa Importar respaldo)'); return; }
-        if (!confirm(`Recuperar desde Documentos/${f.dir}: ${countsLine(countsOf(f.data))}. Solo se agrega lo que falta. ¿Continuar?`)) return;
+        const f = await readFolderBackup().catch(e => { toast(tr('Error: ') + e.message); return null; });
+        if (!f) { toast(tr('No hay respaldo en la carpeta (o lo creó otra instalación: usa Importar respaldo)')); return; }
+        if (!confirm(tr('Recuperar desde Documentos/{0}: {1}. Solo se agrega lo que falta. ¿Continuar?', f.dir, countsLine(countsOf(f.data))))) return;
         const st = await restoreSnapshot(f.data, 'missing', f.photoBlob);
-        afterRestore(`Recuperado: ${st.agregados} registros` + (st.fotosSinImagen ? ` · ${st.fotosSinImagen} foto(s) sin imagen` : ''));
-      } }, icon('upload', 18), 'Recuperar desde la carpeta')));
+        afterRestore(tr('Recuperado: {0} registros', st.agregados) + (st.fotosSinImagen ? tr(' · {0} foto(s) sin imagen', st.fotosSinImagen) : ''));
+      } }, icon('upload', 18), tr('Recuperar desde la carpeta'))));
 
   const integrity = backup.integrity && h('div', { class: 'banner warn' }, icon('shield', 18),
-    h('span', null, `Faltan ${backup.integrity.missing} registro(s) que estaban en el respaldo automático del ${when(backup.integrity.at)} y no pasaron por la papelera. `,
-      h('button', { class: 'btn sm', onclick: () => snapshotSheet(snaps.find(s => s.id === backup.integrity.snapId)) }, 'Revisar y recuperar')));
+    h('span', null, tr('Faltan {0} registro(s) que estaban en el respaldo automático del {1} y no pasaron por la papelera. ', backup.integrity.missing, when(backup.integrity.at)),
+      h('button', { class: 'btn sm', onclick: () => snapshotSheet(snaps.find(s => s.id === backup.integrity.snapId)) }, tr('Revisar y recuperar'))));
 
   // --- Puntos de restauración ---
   const snapList = snaps.length ? h('div', { class: 'list' }, snaps.map(s => h('button', { class: 'row', onclick: () => snapshotSheet(s) },
     h('span', { class: 'row-main' }, h('b', null, when(s.at)), h('small', { class: 'muted' }, countsLine(s.counts))),
-    h('span', { class: 'row-side small muted' }, s.pinned ? 'antes de un borrado' : REASON[s.reason] || s.reason))))
-    : h('p', { class: 'muted small' }, 'Aún no hay puntos de restauración.');
+    h('span', { class: 'row-side small muted' }, s.pinned ? tr('antes de un borrado') : REASON[s.reason] || s.reason))))
+    : h('p', { class: 'muted small' }, tr('Aún no hay puntos de restauración.'));
 
   // --- Papelera ---
   const batches = new Map();
@@ -150,42 +151,42 @@ export async function viewBackups() {
     return h('div', { class: 'row' },
       thumb && h('img', { class: 'tbl-thumb', src: objURL(thumb), alt: '' }),
       h('span', { class: 'row-main' }, h('b', null, label(main.store, main.record)),
-        h('small', { class: 'muted' }, `Borrado ${when(main.deletedAt)}${extra ? ' · con ' + extra : ''} · se elimina en ${left} día(s)`)),
+        h('small', { class: 'muted' }, tr('Borrado {0}{1} · se elimina en {2} día(s)', when(main.deletedAt), extra ? tr(' · con ') + extra : '', left))),
       h('button', { class: 'btn sm', onclick: async () => {
         const r = await db.restoreTrash(items.map(t => t.tid));
-        afterRestore(`${r.restored} registro(s) restaurados` + (r.skipped ? ` · ${r.skipped} ya existían` : ''));
-      } }, 'Restaurar'));
-  })) : h('p', { class: 'muted small' }, 'La papelera está vacía.');
+        afterRestore(tr('{0} registro(s) restaurados', r.restored) + (r.skipped ? tr(' · {0} ya existían', r.skipped) : ''));
+      } }, tr('Restaurar')));
+  })) : h('p', { class: 'muted small' }, tr('La papelera está vacía.'));
 
   // --- Cambios recientes ---
   const vis = versions.filter(v => v.store !== 'projects').slice(0, 40);
   const versionList = vis.length ? h('div', { class: 'list' }, vis.map(v => h('button', { class: 'row', onclick: () => versionSheet(v) },
-    h('span', { class: 'row-main' }, h('b', null, label(v.store, v.record)), h('small', { class: 'muted' }, `Versión anterior a la edición del ${when(v.savedAt)}`)))))
-    : h('p', { class: 'muted small' }, 'Aún no hay ediciones registradas.');
+    h('span', { class: 'row-main' }, h('b', null, label(v.store, v.record)), h('small', { class: 'muted' }, tr('Versión anterior a la edición del {0}', when(v.savedAt)))))))
+    : h('p', { class: 'muted small' }, tr('Aún no hay ediciones registradas.'));
 
   return h('div', { class: 'page narrow' },
-    h('h1', null, 'Respaldos'),
+    h('h1', null, tr('Respaldos')),
     prog.el,
     integrity,
     status,
     h('div', { class: 'card pad stack' },
-      sectionHead('Papelera', trash.length ? h('button', { class: 'btn sm danger', onclick: async () => {
-        if (!confirm(`¿Vaciar la papelera? Se eliminarán definitivamente ${trash.length} registro(s). No se puede deshacer.`)) return;
+      sectionHead(tr('Papelera'), trash.length ? h('button', { class: 'btn sm danger', onclick: async () => {
+        if (!confirm(tr('¿Vaciar la papelera? Se eliminarán definitivamente {0} registro(s). No se puede deshacer.', trash.length))) return;
         await db.purgeTrash(trash.map(t => t.tid));
-        toast('Papelera vaciada'); go('#/backups');
-      } }, 'Vaciar') : null),
-      h('p', { class: 'muted small' }, `Lo que borras queda aquí ${TRASH_DAYS} días.`),
+        toast(tr('Papelera vaciada')); go('#/backups');
+      } }, tr('Vaciar')) : null),
+      h('p', { class: 'muted small' }, tr('Lo que borras queda aquí {0} días.', TRASH_DAYS)),
       trashList),
     h('div', { class: 'card pad stack' },
-      sectionHead('Cambios recientes'),
-      h('p', { class: 'muted small' }, 'Antes de cada edición se guarda la versión anterior del registro (las últimas 12 por registro, durante 90 días).'),
+      sectionHead(tr('Cambios recientes')),
+      h('p', { class: 'muted small' }, tr('Antes de cada edición se guarda la versión anterior del registro (las últimas 12 por registro, durante 90 días).')),
       versionList),
     h('div', { class: 'card pad stack' },
-      sectionHead('Puntos de restauración'),
-      h('p', { class: 'muted small' }, `Copias completas de los datos (sin las imágenes): las últimas 24 y una por día durante 60 días. Hoy hay ${countsLine(cur)}.`),
+      sectionHead(tr('Puntos de restauración')),
+      h('p', { class: 'muted small' }, tr('Copias completas de los datos (sin las imágenes): las últimas 24 y una por día durante 60 días. Hoy hay {0}.', countsLine(cur))),
       snapList),
     h('div', { class: 'card pad stack' },
-      sectionHead('Importar respaldo'),
-      h('p', { class: 'muted small' }, 'Un respaldo .zip, o el datos.json de la carpeta de respaldo automático (después se te pedirán las fotos). Solo agrega y actualiza: no borra nada.'),
-      h('button', { class: 'btn', onclick: () => importFlow(prog) }, icon('upload', 18), 'Elegir archivo')));
+      sectionHead(tr('Importar respaldo')),
+      h('p', { class: 'muted small' }, tr('Un respaldo .zip, o el datos.json de la carpeta de respaldo automático (después se te pedirán las fotos). Solo agrega y actualiza: no borra nada.')),
+      h('button', { class: 'btn', onclick: () => importFlow(prog) }, icon('upload', 18), tr('Elegir archivo'))));
 }

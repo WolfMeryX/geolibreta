@@ -5,6 +5,20 @@ import { utmOf, fmtPlane, structValue } from './fmt.js';
 import { faultKinematics, vecLine, norm360, SENSES } from './sg.js';
 import { isoLocal, escapeXml } from './ui.js';
 import { makeThumb } from './camera.js';
+import { tr, trv, APP_NAME, isEN } from './i18n.js';
+
+// Nombres de columna: internamente en español; en inglés se exportan con estos nombres.
+const COLS_EN = {
+  codigo: 'code', tipo: 'type', titulo: 'title', unidad: 'unit', precision_m: 'accuracy_m', utm_huso: 'utm_zone', utm_este: 'utm_easting', utm_norte: 'utm_northing',
+  fecha: 'date', n_estructuras: 'n_structures', n_muestras: 'n_samples', n_fotos: 'n_photos', descripcion: 'description', etiquetas: 'tags',
+  parada: 'stop', abrev: 'abbr', geometria: 'geometry', dir_manteo: 'dip_dir', manteo: 'dip', rumbo_rhr: 'strike_rhr', notacion: 'notation',
+  azimut: 'trend', inmersion: 'plunge', estria_az: 'stria_trend', estria_inm: 'stria_plunge', pitch: 'rake', sentido: 'sense', cinematica: 'kinematics',
+  P_az: 'P_trend', P_inm: 'P_plunge', T_az: 'T_trend', T_inm: 'T_plunge', confianza: 'confidence', metodo: 'method', estabilidad_grados: 'stability_deg',
+  declinacion: 'declination', nota: 'note', litologia: 'lithology', alteracion: 'alteration', mineralizacion: 'mineralization', peso_kg: 'weight_kg',
+  analisis: 'analyses', laboratorio: 'lab', fecha_envio: 'date_sent', orden_lab: 'lab_order', estructuras: 'structures', archivo: 'file',
+  asociada_a: 'attached_to', azimut_camara: 'camera_azimuth', leyenda: 'caption',
+};
+export const colName = k => !isEN ? k : k.startsWith('attr_') ? 'attr_' + trv(k.slice(5)) : COLS_EN[k] ?? k;
 
 const r1 = v => v == null || isNaN(v) ? '' : Math.round(v * 10) / 10;
 const r6 = v => v == null ? '' : Math.round(v * 1e7) / 1e7;
@@ -20,7 +34,7 @@ export function stopRows(d) {
   const n = key => d[key].reduce((m, x) => (x.stopId && m.set(x.stopId, (m.get(x.stopId) || 0) + 1), m), new Map());
   const nE = n('structures'), nM = n('samples'), nF = n('photos');
   return d.stops.map(s => ({
-    codigo: s.code, tipo: s.kind === 'punto' ? 'punto' : 'parada', titulo: s.title || '', unidad: s.unit || '',
+    codigo: s.code, tipo: tr(s.kind === 'punto' ? 'punto' : 'parada'), titulo: s.title || '', unidad: s.unit || '',
     lat: r6(s.lat), lon: r6(s.lon), alt_m: r1(s.alt), precision_m: r1(s.acc), ...utmCols(s.lat, s.lon),
     fecha: s.datetime ? isoLocal(s.datetime) : '',
     n_estructuras: nE.get(s.id) || 0, n_muestras: nM.get(s.id) || 0, n_fotos: nF.get(s.id) || 0,
@@ -46,7 +60,7 @@ export function structureRows(d) {
       estria_az: r1(st.striaTrend), estria_inm: r1(st.striaPlunge), pitch: k && !k.error ? r1(k.rake) : r1(st.rake),
       sentido: st.sense ? SENSES[st.sense] : '', cinematica: k && !k.error ? k.label : '',
       P_az: P ? r1(P.trend) : '', P_inm: P ? r1(P.plunge) : '', T_az: T ? r1(T.trend) : '', T_inm: T ? r1(T.plunge) : '',
-      confianza: st.confidence || '', metodo: st.method || '', estabilidad_grados: r1(st.stability), declinacion: r1(st.declination),
+      confianza: st.confidence ? tr(st.confidence) : '', metodo: st.method || '', estabilidad_grados: r1(st.stability), declinacion: r1(st.declination),
       lat: r6(lat), lon: r6(lon), alt_m: r1(st.alt ?? stop?.alt), ...utmCols(lat, lon),
       fecha: st.datetime ? isoLocal(st.datetime) : '', nota: st.note || '', etiquetas: (st.tags || []).join('; '),
       ...prefixed(st.attrs, 'attr_'),
@@ -63,9 +77,9 @@ export function sampleRows(d) {
     const lat = sm.lat ?? stop?.lat, lon = sm.lon ?? stop?.lon;
     const res = Object.fromEntries((sm.results || []).map(r => [`res_${r.key}${r.unit ? ` (${r.unit})` : ''}`, r.value]));
     return {
-      codigo: sm.code, parada: stop?.code || '', tipo: sm.type || '', litologia: sm.lithology || '', alteracion: sm.alteration || '',
+      codigo: sm.code, parada: stop?.code || '', tipo: trv(sm.type) || '', litologia: sm.lithology || '', alteracion: sm.alteration || '',
       mineralizacion: sm.mineralization || '', descripcion: sm.description || '', peso_kg: sm.weight ?? '',
-      analisis: (sm.analyses || []).join('; '), laboratorio: sm.lab?.name || '', fecha_envio: sm.lab?.sentDate || '', orden_lab: sm.lab?.order || '',
+      analisis: (sm.analyses || []).map(trv).join('; '), laboratorio: sm.lab?.name || '', fecha_envio: sm.lab?.sentDate || '', orden_lab: sm.lab?.order || '',
       estructuras: (sm.structureIds || []).map(id => structs.get(id)).filter(Boolean).map(s => `#${s.num} ${typeById(s.typeId).abbr} ${structValue(s)}`).join('; '),
       lat: r6(lat), lon: r6(lon), alt_m: r1(sm.alt ?? stop?.alt), ...utmCols(lat, lon),
       fecha: sm.datetime ? isoLocal(sm.datetime) : '', nota: sm.note || '', etiquetas: (sm.tags || []).join('; '),
@@ -77,13 +91,13 @@ export function sampleRows(d) {
 
 function photoName(p, stops, idx) {
   const stop = stops.get(p.stopId);
-  return `${(stop?.code || 'sin_parada').replace(/[^\w\-]+/g, '_')}_${String(idx).padStart(2, '0')}.jpg`;
+  return `${(stop?.code || tr('sin_parada')).replace(/[^\w\-]+/g, '_')}_${String(idx).padStart(2, '0')}.jpg`;
 }
 
 export function toCSV(rows) {
   const cols = [...new Set(rows.flatMap(r => Object.keys(r)))].filter(c => !c.startsWith('_'));
   const q = v => { const t = String(v ?? ''); return /[",\n\r;]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
-  return '﻿' + [cols.join(','), ...rows.map(r => cols.map(c => q(r[c])).join(','))].join('\r\n');
+  return '﻿' + [cols.map(colName).join(','), ...rows.map(r => cols.map(c => q(r[c])).join(','))].join('\r\n');
 }
 
 export function toGeoJSON(rows, name) {
@@ -93,65 +107,66 @@ export function toGeoJSON(rows, name) {
     features: rows.filter(r => r._lat != null && r._lon != null).map(r => ({
       type: 'Feature',
       geometry: { type: 'Point', coordinates: [r._lon, r._lat] },
-      properties: Object.fromEntries(Object.entries(r).filter(([k]) => !k.startsWith('_'))),
+      properties: Object.fromEntries(Object.entries(r).filter(([k]) => !k.startsWith('_')).map(([k, v]) => [colName(k), v])),
     })),
   });
 }
 
 export function toKML(d, title) {
   const stopRowsL = stopRows(d), stRows = structureRows(d), smRows = sampleRows(d);
-  const desc = r => Object.entries(r).filter(([k, v]) => !k.startsWith('_') && v !== '' && v != null).map(([k, v]) => `<b>${escapeXml(k)}</b>: ${escapeXml(v)}`).join('<br/>');
+  const desc = r => Object.entries(r).filter(([k, v]) => !k.startsWith('_') && v !== '' && v != null).map(([k, v]) => `<b>${escapeXml(colName(k))}</b>: ${escapeXml(v)}`).join('<br/>');
   const pm = (name, r, style) => r._lat == null ? '' :
     `<Placemark><name>${escapeXml(name)}</name><styleUrl>#${style}</styleUrl><description><![CDATA[${desc(r)}]]></description><Point><coordinates>${r._lon},${r._lat}</coordinates></Point></Placemark>`;
   const style = (id, color, scale) => `<Style id="${id}"><IconStyle><color>${color}</color><scale>${scale}</scale><Icon><href>http://maps.google.com/mapfiles/kml/shapes/placemark_circle.png</href></Icon></IconStyle></Style>`;
   return `<?xml version="1.0" encoding="UTF-8"?>
 <kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${escapeXml(title)}</name>
 ${style('parada', 'ff1f63e6', 1.2)}${style('estructura', 'ff2626dc', 0.8)}${style('muestra', 'ff04a2ca', 1.0)}
-<Folder><name>Paradas</name>${stopRowsL.map(r => pm(r.codigo, r, 'parada')).join('')}</Folder>
-<Folder><name>Estructuras</name>${stRows.map(r => pm(`${r.abrev} ${r.geometria === 'line' ? `${r.azimut}/${r.inmersion}` : `${r.dir_manteo}/${r.manteo}`}`, r, 'estructura')).join('')}</Folder>
-<Folder><name>Muestras</name>${smRows.map(r => pm(r.codigo, r, 'muestra')).join('')}</Folder>
+<Folder><name>${tr('Paradas')}</name>${stopRowsL.map(r => pm(r.codigo, r, 'parada')).join('')}</Folder>
+<Folder><name>${tr('Estructuras')}</name>${stRows.map(r => pm(`${r.abrev} ${r.geometria === 'line' ? `${r.azimut}/${r.inmersion}` : `${r.dir_manteo}/${r.manteo}`}`, r, 'estructura')).join('')}</Folder>
+<Folder><name>${tr('Muestras')}</name>${smRows.map(r => pm(r.codigo, r, 'muestra')).join('')}</Folder>
 </Document></kml>`;
 }
 
-const fname = s => String(s || 'proyecto').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w\-]+/g, '_').slice(0, 40);
+const fname = s => String(s || tr('proyecto')).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w\-]+/g, '_').slice(0, 40);
 const stamp = () => isoLocal(Date.now()).replace(/[: ]/g, '-').slice(0, 16);
 
 export async function buildGisPackage(onProgress) {
   const d = await projectData();
   const z = new ZipWriter();
   const sr = stopRows(d), str = structureRows(d), smr = sampleRows(d);
-  await z.add('paradas.geojson', toGeoJSON(sr, 'paradas'));
-  await z.add('estructuras.geojson', toGeoJSON(str, 'estructuras'));
-  await z.add('muestras.geojson', toGeoJSON(smr, 'muestras'));
-  await z.add('paradas.csv', toCSV(sr));
-  await z.add('estructuras.csv', toCSV(str));
-  await z.add('muestras.csv', toCSV(smr));
+  const [pa, es, mu, fo] = ['paradas', 'estructuras', 'muestras', 'fotos'].map(x => tr(x));
+  await z.add(`${pa}.geojson`, toGeoJSON(sr, pa));
+  await z.add(`${es}.geojson`, toGeoJSON(str, es));
+  await z.add(`${mu}.geojson`, toGeoJSON(smr, mu));
+  await z.add(`${pa}.csv`, toCSV(sr));
+  await z.add(`${es}.csv`, toCSV(str));
+  await z.add(`${mu}.csv`, toCSV(smr));
   await z.add(`${fname(S.project.name)}.kml`, toKML(d, S.project.name));
   const stops = new Map(d.stops.map(s => [s.id, s]));
   const per = new Map(), photoRows = [];
   for (const [i, p] of d.photos.entries()) {
     const k = p.stopId || '-';
     per.set(k, (per.get(k) || 0) + 1);
-    const name = await z.add('fotos/' + photoName(p, stops, per.get(k)), p.blob);
+    const name = await z.add(fo + '/' + photoName(p, stops, per.get(k)), p.blob);
     const parent = p.parentType === 'structure' ? d.structures.find(x => x.id === p.parentId) : p.parentType === 'sample' ? d.samples.find(x => x.id === p.parentId) : null;
     photoRows.push({
       archivo: name, parada: stops.get(p.stopId)?.code || '',
-      asociada_a: p.parentType === 'structure' && parent ? `estructura #${parent.num}` : p.parentType === 'sample' && parent ? `muestra ${parent.code}` : 'parada',
+      asociada_a: p.parentType === 'structure' && parent ? tr('estructura #{0}', parent.num) : p.parentType === 'sample' && parent ? tr('muestra {0}', parent.code) : tr('parada'),
       fecha: p.takenAt ? isoLocal(p.takenAt) : '', lat: r6(p.lat), lon: r6(p.lon), azimut_camara: r1(p.heading), leyenda: p.caption || '',
       _lat: p.lat, _lon: p.lon,
     });
     onProgress && onProgress(i + 1, d.photos.length);
   }
-  await z.add('fotos.csv', toCSV(photoRows));
-  await z.add('fotos.geojson', toGeoJSON(photoRows, 'fotos'));
-  await z.add('LEEME.txt', [
-    `Proyecto: ${S.project.name}`, `Exportado: ${isoLocal(Date.now())}`, '',
-    'Coordenadas en WGS84 (EPSG:4326). Los CSV incluyen además UTM WGS84.',
-    'En QGIS: arrastra los .geojson al mapa (Capa > Añadir capa vectorial).',
-    'Símbolos de rumbo/manteo: estilo "Símbolo SVG" con rotación = campo rumbo_rhr y etiqueta = manteo.',
-    'Las direcciones de manteo y azimuts ya incluyen la declinación magnética configurada en el proyecto.',
+  await z.add(`${fo}.csv`, toCSV(photoRows));
+  await z.add(`${fo}.geojson`, toGeoJSON(photoRows, fo));
+  await z.add(tr('LEEME.txt'), [
+    tr('Proyecto: {0}', S.project.name), tr('Exportado: {0}', isoLocal(Date.now())), '',
+    tr('Coordenadas en WGS84 (EPSG:4326). Los CSV incluyen además UTM WGS84.'),
+    tr('En QGIS: arrastra los .geojson al mapa (Capa > Añadir capa vectorial).'),
+    tr('Símbolos de rumbo/manteo: estilo "Símbolo SVG" con rotación = campo rumbo_rhr y etiqueta = manteo.'),
+    tr('Las direcciones de manteo y azimuts ya incluyen la declinación magnética configurada en el proyecto.'),
   ].join('\r\n'));
-  return { blob: z.finish(), name: `${fname(S.project.name)}_SIG_${stamp()}.zip` };
+  return { blob: z.finish(), name: `${fname(S.project.name)}_${tr('SIG')}_${stamp()}.zip` };
 }
 
 export async function buildBackup(allProjects, onProgress) {
@@ -172,7 +187,7 @@ export async function buildBackup(allProjects, onProgress) {
     onProgress && onProgress(i + 1, photos.length);
   }
   await z.add('datos.json', JSON.stringify(out));
-  return { blob: z.finish(), name: `GeoLibreta_respaldo_${allProjects ? 'todo' : fname(S.project.name)}_${stamp()}.zip` };
+  return { blob: z.finish(), name: `${APP_NAME}_${tr('respaldo')}_${allProjects ? tr('todo') : fname(S.project.name)}_${stamp()}.zip` };
 }
 
 // Acepta: un respaldo .zip, o el datos.json de la carpeta de respaldo automático junto con las fotos (<id>.jpg).
@@ -180,15 +195,15 @@ export async function importFiles(files, onProgress) {
   const zipFile = files.find(f => /\.zip$/i.test(f.name) || f.type === 'application/zip');
   if (zipFile) return importBackup(zipFile, onProgress);
   const jsonFile = files.find(f => /\.json$/i.test(f.name));
-  if (!jsonFile) throw new Error('Elige un respaldo .zip o el archivo datos.json');
+  if (!jsonFile) throw new Error(tr('Elige un respaldo .zip o el archivo datos.json'));
   const data = parseBackupJson(await jsonFile.text());
   const images = new Map(files.filter(f => /\.jpe?g$/i.test(f.name)).map(f => [f.name.replace(/\.jpe?g$/i, ''), f]));
   return mergeBackup(data, async id => images.get(id) || null, onProgress);
 }
 function parseBackupJson(raw) {
   let data;
-  try { data = JSON.parse(raw); } catch { throw new Error('El archivo de datos está dañado (JSON inválido)'); }
-  if (data?.app !== 'GeoLibreta') throw new Error('El archivo no es un respaldo de GeoLibreta');
+  try { data = JSON.parse(raw); } catch { throw new Error(tr('El archivo de datos está dañado (JSON inválido)')); }
+  if (data?.app !== 'GeoLibreta' && data?.app !== APP_NAME) throw new Error(tr('El archivo no es un respaldo de {0}', APP_NAME));
   return data;
 }
 
@@ -196,7 +211,7 @@ function parseBackupJson(raw) {
 export async function importBackup(file, onProgress) {
   const zip = await readZip(file);
   const raw = await zip.text('datos.json');
-  if (!raw) throw new Error('El ZIP no contiene datos.json de GeoLibreta');
+  if (!raw) throw new Error(tr('El ZIP no contiene datos.json de {0}', APP_NAME));
   const data = parseBackupJson(raw);
   return mergeBackup(data, async (id, kind) => zip.blob(`${kind === 'thumb' ? 'miniaturas' : 'fotos'}/${id}.jpg`, 'image/jpeg'), onProgress);
 }
@@ -260,7 +275,7 @@ export function parseCSV(text) {
 // CSV de laboratorio: una columna con el código de muestra, las demás se agregan como resultados.
 export async function importLabResults(file, labName) {
   const rows = parseCSV(await file.text());
-  if (rows.length < 2) throw new Error('El CSV no tiene filas de datos');
+  if (rows.length < 2) throw new Error(tr('El CSV no tiene filas de datos'));
   const head = rows[0].map(x => x.trim());
   let ci = head.findIndex(x => /^(c[oó]d|code|muestra|sample|id)/i.test(x));
   if (ci < 0) ci = 0;
@@ -292,7 +307,7 @@ export async function importLabResults(file, labName) {
 export async function csvBlob(kind) {
   const d = await projectData();
   const rows = kind === 'stops' ? stopRows(d) : kind === 'structures' ? structureRows(d) : sampleRows(d);
-  const names = { stops: 'paradas', structures: 'estructuras', samples: 'muestras' };
+  const names = { stops: tr('paradas'), structures: tr('estructuras'), samples: tr('muestras') };
   return { blob: new Blob([toCSV(rows)], { type: 'text/csv;charset=utf-8' }), name: `${fname(S.project.name)}_${names[kind]}_${stamp()}.csv` };
 }
 export async function kmlBlob() {

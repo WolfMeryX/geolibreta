@@ -9,6 +9,7 @@ import {
   DIAGRAMS, GROUPS, SPECIAL, defaultPoint, num, DUNHAM, dunham, MINERALS, FABRICS, FACIES,
   metaName, metaFacies, OXIDES, chemCalc, CHEM_DEFS,
 } from '../rockdefs.js';
+import { tr, LOCALE } from '../i18n.js';
 
 // Lo escrito se mantiene mientras la app esté abierta (al cambiar de diagrama o de pestaña no se pierde)
 const memo = {
@@ -18,7 +19,7 @@ const memo = {
   meta: { fabric: null, v: {} },
   chem: { v: {}, feT: false },
 };
-const fmt = n => (Math.round(n * 10) / 10).toLocaleString('es');
+const fmt = n => (Math.round(n * 10) / 10).toLocaleString(LOCALE);
 const resolve = (x, c, v) => typeof x === 'function' ? x(c, v) : x;
 
 // `pick`: abrir directamente un diagrama (p. ej. 'chem' desde el inicio de Gabinete).
@@ -43,33 +44,33 @@ export function rocksPanel({ stops, stopId, pick }) {
 
   // Guardar en una parada: nombre en "Unidad / litología" (opcional) y una línea en la descripción
   function save({ name, detail }) {
-    if (!stops.length) { toast('Este proyecto todavía no tiene paradas'); return; }
+    if (!stops.length) { toast(tr('Este proyecto todavía no tiene paradas')); return; }
     const recent = [...stops].sort((a, b) => (b.datetime || 0) - (a.datetime || 0));
     if (!target || !stops.some(x => x.id === target)) target = recent[0].id;
     const sel = h('select', null, recent.map(x => h('option', { value: x.id, selected: x.id === target }, `${x.code}${x.title ? ' · ' + x.title : ''}`)));
-    const nameIn = h('input', { value: name || '', placeholder: 'Nombre de la roca' });
+    const nameIn = h('input', { value: name || '', placeholder: tr('Nombre de la roca') });
     const unitChk = h('input', { type: 'checkbox' });
     const unitInfo = h('small', { class: 'hint' });
     const lineIn = h('textarea', { rows: 3 });
     const refresh = () => {
       const st = stops.find(x => x.id === sel.value);
       unitChk.checked = !st?.unit && !!nameIn.value.trim();
-      unitInfo.textContent = st?.unit ? `Ahora dice «${st.unit}». Se reemplaza solo si marcas la casilla.` : 'La unidad de esta parada está vacía.';
+      unitInfo.textContent = st?.unit ? tr('Ahora dice «{0}». Se reemplaza solo si marcas la casilla.', st.unit) : tr('La unidad de esta parada está vacía.');
     };
     const compose = () => { const n = nameIn.value.trim(); lineIn.value = detail + (n ? ` → ${n}.` : '.'); };
     sel.addEventListener('change', refresh);
     nameIn.addEventListener('input', () => { compose(); refresh(); });
     compose(); refresh();
-    sheet('Guardar en la parada', api => h('div', { class: 'stack' },
-      field('Parada', sel),
-      field('Nombre de la roca', nameIn),
-      h('label', { class: 'check' }, unitChk, 'Poner este nombre en "Unidad / litología"'), unitInfo,
-      field('Se agrega a la descripción', lineIn),
+    sheet(tr('Guardar en la parada'), api => h('div', { class: 'stack' },
+      field(tr('Parada'), sel),
+      field(tr('Nombre de la roca'), nameIn),
+      h('label', { class: 'check' }, unitChk, tr('Poner este nombre en "Unidad / litología"')), unitInfo,
+      field(tr('Se agrega a la descripción'), lineIn),
       h('div', { class: 'btn-row' },
-        h('button', { class: 'btn', onclick: () => api.close() }, 'Cancelar'),
+        h('button', { class: 'btn', onclick: () => api.close() }, tr('Cancelar')),
         h('button', { class: 'btn primary', onclick: async () => {
           const st = await db.get('stops', sel.value);
-          if (!st) { toast('No se encontró la parada'); return; }
+          if (!st) { toast(tr('No se encontró la parada')); return; }
           if (unitChk.checked && nameIn.value.trim()) st.unit = nameIn.value.trim();
           const line = lineIn.value.trim();
           if (line) st.description = (st.description ? st.description.trimEnd() + '\n' : '') + line;
@@ -78,8 +79,8 @@ export function rocksPanel({ stops, stopId, pick }) {
           if (S.activeStop?.id === st.id) await setActiveStop(st);
           target = st.id;
           api.close();
-          toast(`Guardado en ${st.code}`, { action: 'Ver parada', onAction: () => go('#/stop/' + st.id) });
-        } }, icon('check', 18), 'Guardar'))));
+          toast(tr('Guardado en {0}', st.code), { action: tr('Ver parada'), onAction: () => go('#/stop/' + st.id) });
+        } }, icon('check', 18), tr('Guardar')))));
   }
 
   drawChips(); drawBody();
@@ -117,8 +118,8 @@ function withLegend(svg, items) {
   return c;
 }
 
-const fileBase = t => (S.project?.name || 'proyecto').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w]+/g, '_').slice(0, 24) + '_' + t;
-const saveBtn = (onclick, disabled) => h('button', { class: 'btn primary', disabled, onclick }, icon('pin', 18), 'Guardar en la parada');
+const fileBase = t => (S.project?.name || tr('proyecto')).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w]+/g, '_').slice(0, 24) + '_' + t;
+const saveBtn = (onclick, disabled) => h('button', { class: 'btn primary', disabled, onclick }, icon('pin', 18), tr('Guardar en la parada'));
 const notesList = notes => notes.filter(Boolean).map(n => h('p', { class: 'small rk-note' }, n));
 
 function numInput(value, oninput, attrs = {}) {
@@ -156,10 +157,10 @@ function ternaryPanel(def, save) {
       for (const i of def.inputs) inputs[i.key].value = vals[i.key] ?? '';
       update();
     });
-    plotSlot.replaceChildren(plotCard('Diagrama', plot.svg, fileBase(def.id),
+    plotSlot.replaceChildren(plotCard(tr('Diagrama'), plot.svg, fileBase(def.id),
       () => fields.filter(f => f.code).map(f => ({ code: f.code, name: resolve(f.name, ctx(), vals) })),
-      h('details', { class: 'more' }, h('summary', null, 'Nombres de los campos'), legend),
-      h('p', { class: 'muted small' }, 'Toca el diagrama para poner el punto, o arrástralo. ', def.source)));
+      h('details', { class: 'more' }, h('summary', null, tr('Nombres de los campos')), legend),
+      h('p', { class: 'muted small' }, tr('Toca el diagrama para poner el punto, o arrástralo. '), def.source)));
   }
 
   function update() {
@@ -169,19 +170,19 @@ function ternaryPanel(def, save) {
     if (key !== plotKey) { plotKey = key; buildPlot(c); }
     const raw = def.inputs.map(i => num(vals[i.key]) || 0);
     const total = raw.reduce((a, b) => a + b, 0);
-    sumTxt.textContent = total ? `Suma ${fmt(total)} %${Math.abs(total - 100) > 0.5 ? ' → se normaliza a 100' : ''}` : 'Escribe los porcentajes o toca el diagrama.';
+    sumTxt.textContent = total ? tr('Suma {0} %{1}', fmt(total), Math.abs(total - 100) > 0.5 ? tr(' → se normaliza a 100') : '') : tr('Escribe los porcentajes o toca el diagrama.');
     const p = def.point ? def.point(vals) : defaultPoint(def, vals);
     const idx = p ? findField(fields, p.b, p.lower) : -1;
     plot.update(p ? { b: p.b, lower: p.lower, field: idx } : null);
     legend.replaceChildren(...fields.filter(f => f.code).map((f, i) => h('div', { class: fields.indexOf(f) === idx ? 'on' : '' }, h('b', null, f.code), ' ', resolve(f.name, c, vals))));
-    if (!p) { last = null; result.replaceChildren(h('p', { class: 'muted' }, 'Sin datos todavía.')); return; }
+    if (!p) { last = null; result.replaceChildren(h('p', { class: 'muted' }, tr('Sin datos todavía.'))); return; }
     const f = fields[idx];
     const pre = def.pre && def.pre(vals, c);
-    const name = pre?.name || (f ? resolve(f.name, c, vals) : 'Fuera de los campos');
+    const name = pre?.name || (f ? resolve(f.name, c, vals) : tr('Fuera de los campos'));
     const labels = p.lower ? ['F', def.inputs[1].label, def.inputs[2].label] : def.inputs.map(i => i.label).slice(0, 3);
     const valsTxt = labels.map((l, i) => `${l} ${fmt(p.b[i])}`).join(' · ');
     const extrasTxt = (def.extras || []).filter(e => e.type === 'num' && num(ex[e.key]) != null).map(e => `${e.label.replace(' (%)', '')} ${fmt(num(ex[e.key]))} %`);
-    const fieldTxt = f?.code ? `campo ${f.code}` : null;
+    const fieldTxt = f?.code ? tr('campo {0}', f.code) : null;
     last = { name, detail: `${def.title}: ${valsTxt}${extrasTxt.length ? ' (' + extrasTxt.join(', ') + ')' : ''}${fieldTxt ? ', ' + fieldTxt : ''}` };
     result.replaceChildren(
       h('div', { class: 'rk-name' }, name),
@@ -206,19 +207,19 @@ function dunhamPanel(save) {
   const ctrlBox = h('div', { class: 'stack-s' });
   const result = h('div', { class: 'card pad rk-result' });
   const table = h('div', { class: 'dun-grid' });
-  const yn = [{ value: 'si', label: 'Sí' }, { value: 'no', label: 'No' }];
+  const yn = [{ value: 'si', label: tr('Sí') }, { value: 'no', label: tr('No') }];
   function draw() {
-    const rows = [field('Componentes ligados durante el depósito (arrecife, estromatolito)', segmented(yn, c.bound, v => { c.bound = v; draw(); }))];
+    const rows = [field(tr('Componentes ligados durante el depósito (arrecife, estromatolito)'), segmented(yn, c.bound, v => { c.bound = v; draw(); }))];
     if (c.bound === 'no') {
-      rows.push(field('Textura depositacional reconocible', segmented(yn, c.texture, v => { c.texture = v; draw(); })));
+      rows.push(field(tr('Textura depositacional reconocible'), segmented(yn, c.texture, v => { c.texture = v; draw(); })));
       if (c.texture === 'si') {
-        rows.push(field('Más de 10 % de granos mayores de 2 mm', segmented(yn, c.coarse, v => { c.coarse = v; draw(); })));
-        if (c.coarse === 'si') rows.push(field('Soportada por', segmented([{ value: 'barro', label: 'Matriz' }, { value: 'granos', label: 'Granos' }], c.support, v => { c.support = v; draw(); })));
+        rows.push(field(tr('Más de 10 % de granos mayores de 2 mm'), segmented(yn, c.coarse, v => { c.coarse = v; draw(); })));
+        if (c.coarse === 'si') rows.push(field(tr('Soportada por'), segmented([{ value: 'barro', label: tr('Matriz') }, { value: 'granos', label: tr('Granos') }], c.support, v => { c.support = v; draw(); })));
         else {
-          rows.push(field('Contiene barro (micrita)', segmented(yn, c.mud, v => { c.mud = v; draw(); })));
+          rows.push(field(tr('Contiene barro (micrita)'), segmented(yn, c.mud, v => { c.mud = v; draw(); })));
           if (c.mud === 'si') {
-            rows.push(field('Soportada por', segmented([{ value: 'barro', label: 'Barro' }, { value: 'granos', label: 'Granos' }], c.support, v => { c.support = v; draw(); })));
-            if (c.support === 'barro') rows.push(field('Granos (%)', numInput(c.grains, e => { c.grains = e.target.value; drawResult(); }, { max: 100 }), 'Mudstone < 10 % · wackestone ≥ 10 %'));
+            rows.push(field(tr('Soportada por'), segmented([{ value: 'barro', label: tr('Barro') }, { value: 'granos', label: tr('Granos') }], c.support, v => { c.support = v; draw(); })));
+            if (c.support === 'barro') rows.push(field(tr('Granos (%)'), numInput(c.grains, e => { c.grains = e.target.value; drawResult(); }, { max: 100 }), tr('Mudstone < 10 % · wackestone ≥ 10 %')));
           }
         }
       }
@@ -229,19 +230,19 @@ function dunhamPanel(save) {
   function drawResult() {
     const r = dunham(c);
     table.replaceChildren(...DUNHAM.map(d => h('div', { class: 'dun-cell' + (d.id === r.id ? ' on' : '') }, h('b', null, d.name), h('small', null, d.desc))));
-    const desc = [c.bound === 'si' ? 'componentes ligados' : null,
-      c.bound === 'no' && c.texture === 'no' ? 'sin textura depositacional' : null,
-      c.bound === 'no' && c.texture === 'si' && c.coarse === 'si' ? `> 10 % de granos > 2 mm, soportada por ${c.support === 'granos' ? 'granos' : 'matriz'}` : null,
-      c.bound === 'no' && c.texture === 'si' && c.coarse === 'no' ? (c.mud === 'si' ? `con barro, soportada por ${c.support}${c.support === 'barro' && num(c.grains) != null ? `, ${fmt(num(c.grains))} % de granos` : ''}` : 'sin barro, soportada por granos') : null,
+    const desc = [c.bound === 'si' ? tr('componentes ligados') : null,
+      c.bound === 'no' && c.texture === 'no' ? tr('sin textura depositacional') : null,
+      c.bound === 'no' && c.texture === 'si' && c.coarse === 'si' ? tr('> 10 % de granos > 2 mm, soportada por {0}', tr(c.support === 'granos' ? 'granos' : 'matriz')) : null,
+      c.bound === 'no' && c.texture === 'si' && c.coarse === 'no' ? (c.mud === 'si' ? tr('con barro, soportada por {0}{1}', tr(c.support), c.support === 'barro' && num(c.grains) != null ? tr(', {0} % de granos', fmt(num(c.grains))) : '') : tr('sin barro, soportada por granos')) : null,
     ].filter(Boolean).join('; ');
-    const last = { name: r.name, detail: `Carbonato (Dunham 1962): ${desc}` };
+    const last = { name: r.name, detail: tr('Carbonato (Dunham 1962): {0}', desc) };
     result.replaceChildren(h('div', { class: 'rk-name' }, r.name), ...notesList([r.note]), saveBtn(() => save(last)));
   }
   draw();
   return h('div', { class: 'rk-layout' },
-    h('div', { class: 'stack' }, h('div', { class: 'card pad stack-s' }, h('h3', null, 'Carbonatos — Dunham (1962)'), ctrlBox), result),
-    h('div', { class: 'card pad' }, h('h3', null, 'Clases'), table,
-      h('p', { class: 'muted small' }, 'Dunham (1962), con floatstone y rudstone de Embry y Klovan (1971). Barro = micrita (< 20 µm).')));
+    h('div', { class: 'stack' }, h('div', { class: 'card pad stack-s' }, h('h3', null, tr('Carbonatos — Dunham (1962)')), ctrlBox), result),
+    h('div', { class: 'card pad' }, h('h3', null, tr('Clases')), table,
+      h('p', { class: 'muted small' }, tr('Dunham (1962), con floatstone y rudstone de Embry y Klovan (1971). Barro = micrita (< 20 µm).'))));
 }
 
 // ---------- metamórficas: nombre y facies ----------
@@ -256,38 +257,38 @@ function metaPanel(save) {
   const otherOpen = others.some(x => num(m.v[x.key]));
   const minBox = h('div', { class: 'stack-s' },
     h('div', { class: 'min-grid' }, MINERALS.filter(x => x.common).map(minIn)),
-    h('details', { class: 'more', open: otherOpen }, h('summary', null, 'Más minerales'), h('div', { class: 'min-grid' }, others.map(minIn))));
+    h('details', { class: 'more', open: otherOpen }, h('summary', null, tr('Más minerales')), h('div', { class: 'min-grid' }, others.map(minIn))));
 
   function update() {
-    fabDesc.textContent = FABRICS.find(f => f.id === m.fabric)?.desc || 'Elige la fábrica que ves en la roca.';
+    fabDesc.textContent = FABRICS.find(f => f.id === m.fabric)?.desc || tr('Elige la fábrica que ves en la roca.');
     const nm = metaName(m.fabric, m.v);
     const fc = metaFacies(m.v, m.fabric);
     const present = MINERALS.filter(x => (num(m.v[x.key]) || 0) > 0).sort((a, b) => num(m.v[b.key]) - num(m.v[a.key]));
     const minTxt = present.map(x => `${x.ab} ${fmt(num(m.v[x.key]))}`).join(' · ');
     const facNames = fc ? fc.ids.map(id => FACIES.find(f => f.id === id).name.toLowerCase()) : [];
-    const facTxt = fc ? (fc.all ? 'Facies: ' : 'Facies más probable: ') + facNames.join(', ') : null;
+    const facTxt = fc ? (fc.all ? tr('Facies: ') : tr('Facies más probable: ')) + facNames.join(', ') : null;
     const fab = FABRICS.find(f => f.id === m.fabric);
-    const detail = `Metamórfica (IUGS-SCMR): ${[fab ? 'fábrica ' + fab.name.toLowerCase() : null, minTxt].filter(Boolean).join('; ')}`;
+    const detail = tr('Metamórfica (IUGS-SCMR): {0}', [fab ? tr('fábrica ') + fab.name.toLowerCase() : null, minTxt].filter(Boolean).join('; '));
     const suffix = [facTxt && facTxt.toLowerCase(), fc?.zone && fc.zone.toLowerCase()].filter(Boolean).join('; ');
     result.replaceChildren(...[
       h('div', { class: 'rk-name' }, nm.name || '—'),
-      nm.structural && h('div', { class: 'muted small' }, 'Nombre estructural: ', nm.structural),
+      nm.structural && h('div', { class: 'muted small' }, tr('Nombre estructural: '), nm.structural),
       ...notesList(nm.notes),
       fc && h('div', { class: 'rk-facies' },
         h('div', null, h('b', null, facTxt)),
         fc.zone && h('div', { class: 'small' }, fc.zone),
         fc.series && h('div', { class: 'small' }, fc.series),
-        fc.misfit.length ? h('p', { class: 'small rk-note' }, `No calzan en la misma facies: ${fc.misfit.join(', ')}. Puede haber minerales retrógrados o de otro evento.`) : null),
+        fc.misfit.length ? h('p', { class: 'small rk-note' }, tr('No calzan en la misma facies: {0}. Puede haber minerales retrógrados o de otro evento.', fc.misfit.join(', '))) : null),
       saveBtn(() => save({ name: nm.name, detail: detail + (suffix ? ` (${suffix})` : '') }), !nm.name && !fc)].filter(Boolean));
-    facBox.replaceChildren(plotCard('Facies metamórficas', faciesPlot(fc ? fc.ids : []), fileBase('facies'), null,
-      h('p', { class: 'muted small' }, 'Esquema aproximado: los límites entre facies son graduales. Se marcan las facies donde aparecen todos los minerales indicados (los de cuarzo, feldespatos, carbonatos y grafito no cuentan). Líneas punteadas: Al₂SiO₅ según Holdaway (1971). 1 kbar ≈ 3,5 km de profundidad.')));
+    facBox.replaceChildren(plotCard(tr('Facies metamórficas'), faciesPlot(fc ? fc.ids : []), fileBase('facies'), null,
+      h('p', { class: 'muted small' }, tr('Esquema aproximado: los límites entre facies son graduales. Se marcan las facies donde aparecen todos los minerales indicados (los de cuarzo, feldespatos, carbonatos y grafito no cuentan). Líneas punteadas: Al₂SiO₅ según Holdaway (1971). 1 kbar ≈ 3,5 km de profundidad.'))));
   }
   update();
   return h('div', { class: 'rk-layout' },
     h('div', { class: 'stack' },
-      h('div', { class: 'card pad stack-s' }, h('h3', null, 'Fábrica'), fabChips, fabDesc),
-      h('div', { class: 'card pad stack-s' }, h('h3', null, 'Minerales (%)'), minBox,
-        h('p', { class: 'muted small' }, 'Basta un número mayor que 0 para marcar un mineral presente. El nombre usa los minerales con 5 % o más, de más a menos abundante.')),
+      h('div', { class: 'card pad stack-s' }, h('h3', null, tr('Fábrica')), fabChips, fabDesc),
+      h('div', { class: 'card pad stack-s' }, h('h3', null, tr('Minerales (%)')), minBox,
+        h('p', { class: 'muted small' }, tr('Basta un número mayor que 0 para marcar un mineral presente. El nombre usa los minerales con 5 % o más, de más a menos abundante.'))),
       result),
     facBox);
 }
@@ -321,8 +322,8 @@ function faciesPlot(on) {
   svg.append(ax);
   for (let T = 0; T <= 1000; T += 200) svg.append(s('path', { d: `M${x(T)},${mt + Hh}v3`, stroke: '#111827', 'stroke-width': 0.8 }), t(x(T), mt + Hh + 10, String(T), { fs: 6 }));
   for (let P = 0; P <= 18; P += 3) svg.append(s('path', { d: `M${ml},${y(P)}h-3`, stroke: '#111827', 'stroke-width': 0.8 }), s('text', { x: ml - 5, y: y(P) + 2, 'text-anchor': 'end', 'font-size': 6, fill: '#111827' }, String(P)));
-  svg.append(t(ml + W / 2, mt + Hh + 21, 'Temperatura (°C)', { fs: 6.5 }));
-  svg.append(s('text', { x: 9, y: mt + Hh / 2, 'text-anchor': 'middle', 'font-size': 6.5, fill: '#111827', transform: `rotate(-90 9 ${mt + Hh / 2})` }, 'Presión (kbar)'));
+  svg.append(t(ml + W / 2, mt + Hh + 21, tr('Temperatura (°C)'), { fs: 6.5 }));
+  svg.append(s('text', { x: 9, y: mt + Hh / 2, 'text-anchor': 'middle', 'font-size': 6.5, fill: '#111827', transform: `rotate(-90 9 ${mt + Hh / 2})` }, tr('Presión (kbar)')));
   return svg;
 }
 
@@ -332,7 +333,7 @@ function chemPanel(save) {
   const plots = h('div', { class: 'grid-plots' });
   const result = h('div', { class: 'card pad rk-result' });
   const feChk = h('input', { type: 'checkbox', checked: c.feT, onchange: e => { c.feT = e.target.checked; update(); } });
-  const grid = h('div', { class: 'min-grid' }, OXIDES.map(o => h('label', { class: 'min-in' }, h('span', null, o.label), numInput(c.v[o.key], e => { c.v[o.key] = e.target.value; update(); }, { 'aria-label': o.label + ' % en peso' }))));
+  const grid = h('div', { class: 'min-grid' }, OXIDES.map(o => h('label', { class: 'min-in' }, h('span', null, o.label), numInput(c.v[o.key], e => { c.v[o.key] = e.target.value; update(); }, { 'aria-label': o.label + tr(' % en peso') }))));
   const P = {};
   for (const k of ['acf', 'akf', 'afm']) P[k] = ternaryPlot({ ...CHEM_DEFS[k], fields: [] }, { title: CHEM_DEFS[k].title, size: 360 });
   plots.replaceChildren(...['acf', 'akf', 'afm'].map(k => plotCard(CHEM_DEFS[k].title, P[k].svg, fileBase(k), null, h('p', { class: 'muted small' }, CHEM_DEFS[k].note))));
@@ -341,25 +342,25 @@ function chemPanel(save) {
     const has = OXIDES.some(o => num(c.v[o.key]));
     if (!has) {
       for (const k in P) P[k].update(null);
-      result.replaceChildren(h('p', { class: 'muted' }, 'Escribe el análisis químico (% en peso de óxidos).'));
+      result.replaceChildren(h('p', { class: 'muted' }, tr('Escribe el análisis químico (% en peso de óxidos).')));
       return;
     }
     const r = chemCalc(c.v, c.feT);
     for (const k of ['acf', 'akf', 'afm']) P[k].update(r[k] ? { b: r[k], lower: false, field: -1 } : null);
     const tx = (k, l) => r[k] ? `${CHEM_DEFS[k].title.split(' ')[0]}: ${l.map((x, i) => `${x} ${fmt(r[k][i])}`).join(' · ')}` : null;
-    const lines = [tx('acf', ['A', 'C', 'F']), tx('akf', ['A', 'K', 'F']), r.afm ? `AFM: A ${fmt(r.afmA * 100)} · M/(F+M) ${fmt(r.afmM * 100)}` : null].filter(Boolean);
+    const lines = [tx('acf', ['A', 'C', 'F']), tx('akf', ['A', 'K', 'F']), r.afm ? tr('AFM: A {0} · M/(F+M) {1}', fmt(r.afmA * 100), fmt(r.afmM * 100)) : null].filter(Boolean);
     result.replaceChildren(
-      h('h3', null, 'Proporciones (moles, %)'),
+      h('h3', null, tr('Proporciones (moles, %)')),
       ...lines.map(l => h('div', { class: 'mono small' }, l)),
       ...notesList(r.warn),
-      saveBtn(() => save({ name: '', detail: 'Química (ACF, AKF, AFM en moles): ' + lines.join('; ') })));
+      saveBtn(() => save({ name: '', detail: tr('Química (ACF, AKF, AFM en moles): ') + lines.join('; ') })));
   }
   update();
   return h('div', { class: 'stack' },
     h('div', { class: 'rk-layout' },
-      h('div', { class: 'card pad stack-s' }, h('h3', null, 'Análisis químico (% en peso)'), grid,
-        h('label', { class: 'check' }, feChk, 'El hierro está como Fe₂O₃ total (Fe₂O₃T)'),
-        h('p', { class: 'muted small' }, 'Diagramas composicionales de metamorfismo: se calculan en proporciones moleculares. Los cuadrados azules son minerales de referencia.')),
+      h('div', { class: 'card pad stack-s' }, h('h3', null, tr('Análisis químico (% en peso)')), grid,
+        h('label', { class: 'check' }, feChk, tr('El hierro está como Fe₂O₃ total (Fe₂O₃T)')),
+        h('p', { class: 'muted small' }, tr('Diagramas composicionales de metamorfismo: se calculan en proporciones moleculares. Los cuadrados azules son minerales de referencia.'))),
       result),
     plots);
 }

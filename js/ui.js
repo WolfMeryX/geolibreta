@@ -1,4 +1,5 @@
 import { isNative, saveAndShare, saveFile, haptic } from './native.js';
+import { tr, trv, LOCALE } from './i18n.js';
 
 const SVGNS = 'http://www.w3.org/2000/svg';
 
@@ -78,6 +79,7 @@ const ICONS = {
   flag: 'M5 21V4|M5 4h12l-2.5 4L17 12H5',
   note: 'M5 3h10l4 4v14H5z|M9 11h6|M9 15h6|M14 3v5h5',
   next: 'M5 12h14|M13 6l6 6-6 6',
+  copy: 'M9 9h11v11H9z|M5 15H4V4h11v1',
 };
 export function icon(name, size = 22) {
   const el = s('svg', { viewBox: '0 0 24 24', width: size, height: size, fill: 'none', stroke: 'currentColor', 'stroke-width': name === 'more' ? 3.2 : 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', class: 'ic', 'aria-hidden': 'true' });
@@ -111,7 +113,7 @@ export function sheet(title, body, { onClose, wide } = {}) {
   wrap = h('div', { class: 'sheet-wrap', onclick: e => { if (e.target === wrap) api.close(); } },
     h('div', { class: 'sheet' + (wide ? ' wide' : ''), role: 'dialog', 'aria-label': title },
       h('div', { class: 'sheet-head' }, h('h3', null, title),
-        h('button', { class: 'icon-btn', type: 'button', onclick: () => api.close(), 'aria-label': 'Cerrar' }, icon('x'))),
+        h('button', { class: 'icon-btn', type: 'button', onclick: () => api.close(), 'aria-label': tr('Cerrar') }, icon('x'))),
       h('div', { class: 'sheet-body' }, content)));
   root.append(wrap);
   document.addEventListener('keydown', esc);
@@ -164,13 +166,13 @@ export function isoLocal(ts) {
   return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
 }
 export const dayKey = ts => isoLocal(ts || 0).slice(0, 10);
-export const fmtDate = ts => new Date(ts).toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-export const fmtShortDate = ts => new Date(ts).toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' });
-export const fmtTime = ts => new Date(ts).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
+export const fmtDate = ts => new Date(ts).toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+export const fmtShortDate = ts => new Date(ts).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' });
+export const fmtTime = ts => new Date(ts).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
 
 export function download(blob, name) {
   if (isNative) {
-    saveFile(blob, name).then(where => toast('Guardado en ' + where, { ms: 5000 })).catch(e => toast('No se pudo guardar: ' + e.message));
+    saveFile(blob, name).then(where => toast(tr('Guardado en ') + where, { ms: 5000 })).catch(e => toast(tr('No se pudo guardar: ') + e.message));
     return;
   }
   const a = h('a', { href: URL.createObjectURL(blob), download: name, style: { display: 'none' } });
@@ -186,9 +188,9 @@ const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.pla
 export function iosInstallHint() {
   if (!isIOS() || navigator.standalone) return null;
   return h('div', { class: 'banner warn' }, icon('download', 18),
-    h('span', null, h('b', null, 'Instala GeoLibreta antes de usarla. '),
-      'En Safari toca Compartir y luego "Agregar a pantalla de inicio", y abre la app desde ese ícono. ',
-      'Lo que anotes en esta pestaña de Safari no pasa a la app instalada, y Safari lo puede borrar si no la usas por unos días.'));
+    h('span', null, h('b', null, tr('Instala GeoFieldbook antes de usarla. ')),
+      tr('En Safari toca Compartir y luego "Agregar a pantalla de inicio", y abre la app desde ese ícono. '),
+      tr('Lo que anotes en esta pestaña de Safari no pasa a la app instalada, y Safari lo puede borrar si no la usas por unos días.')));
 }
 export async function shareOrDownload(blob, name) {
   if (isNative) return saveAndShare(blob, name);
@@ -217,7 +219,7 @@ export function attrsEditor(attrs, suggested, onChange) {
   const wrap = h('div', { class: 'attrs' });
   const draw = () => {
     const keys = [...new Set([...(suggested || []), ...Object.keys(attrs)])];
-    const newKey = h('input', { placeholder: 'Nuevo campo (ej. color, textura, ley…)', 'aria-label': 'Nombre del nuevo campo' });
+    const newKey = h('input', { placeholder: tr('Nuevo campo (ej. color, textura, ley…)'), 'aria-label': tr('Nombre del nuevo campo') });
     const addKey = () => {
       const k = newKey.value.trim();
       if (!k) return;
@@ -228,10 +230,10 @@ export function attrsEditor(attrs, suggested, onChange) {
     newKey.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addKey(); } });
     wrap.replaceChildren(
       ...keys.map(k => h('div', { class: 'attr-row' },
-        h('span', { class: 'attr-k' }, k),
+        h('span', { class: 'attr-k' }, trv(k)),
         h('input', { value: attrs[k] ?? '', dataset: { k }, oninput: e => { attrs[k] = e.target.value; onChange(); } }),
-        h('button', { class: 'icon-btn sm', type: 'button', title: 'Quitar campo', onclick: () => { delete attrs[k]; if (suggested) { const i = suggested.indexOf(k); if (i >= 0) suggested.splice(i, 1); } onChange(); draw(); } }, icon('x', 16)))),
-      h('div', { class: 'attr-add' }, newKey, h('button', { type: 'button', class: 'btn sm', onclick: addKey }, '+ Campo')));
+        h('button', { class: 'icon-btn sm', type: 'button', title: tr('Quitar campo'), onclick: () => { delete attrs[k]; if (suggested) { const i = suggested.indexOf(k); if (i >= 0) suggested.splice(i, 1); } onChange(); draw(); } }, icon('x', 16)))),
+      h('div', { class: 'attr-add' }, newKey, h('button', { type: 'button', class: 'btn sm', onclick: addKey }, tr('+ Campo'))));
   };
   draw();
   return wrap;
@@ -239,13 +241,13 @@ export function attrsEditor(attrs, suggested, onChange) {
 
 export function tagsInput(tags, onChange) {
   return h('input', {
-    value: (tags || []).join(', '), placeholder: 'etiquetas separadas por coma',
+    value: (tags || []).join(', '), placeholder: tr('etiquetas separadas por coma'),
     oninput: e => onChange(e.target.value.split(',').map(t => t.trim()).filter(Boolean)),
   });
 }
 
 export function emptyState(text, ...extra) { return h('div', { class: 'empty' }, h('p', null, text), ...extra); }
 export function sectionHead(title, ...actions) { return h('div', { class: 'sec-head' }, h('h3', null, title), h('div', { class: 'sec-actions' }, ...actions)); }
-export function backLink(href, label = 'Volver') { return h('a', { class: 'back', href }, icon('back', 18), label); }
+export function backLink(href, label = tr('Volver')) { return h('a', { class: 'back', href }, icon('back', 18), label); }
 export const escapeXml = t => String(t ?? '').replace(/[<>&"']/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]));
 export const vibrate = ms => { if (isNative) return haptic(ms); try { navigator.vibrate && navigator.vibrate(ms); } catch { /* sin soporte */ } };

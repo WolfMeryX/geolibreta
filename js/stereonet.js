@@ -1,5 +1,6 @@
 import { s } from './ui.js';
 import { RAD, DEG, unit, dot, lineVec, strikeVec, dipVec, norm360 } from './sg.js';
+import { tr } from './i18n.js';
 
 export const R = 100;
 
@@ -211,7 +212,7 @@ export function rosePlot(azimuths, { bidirectional = true, bin = 10, size = 260,
     const mean = norm360(Math.atan2(sx, sy) * DEG / k);
     const m = mean * RAD;
     svg.append(s('path', { d: `M${bidirectional ? f2(-R * Math.sin(m)) : 0},${bidirectional ? f2(R * Math.cos(m)) : 0}L${f2(R * Math.sin(m))},${f2(-R * Math.cos(m))}`, stroke: '#111827', 'stroke-width': 1.2, 'stroke-dasharray': '4 3' }));
-    svg.append(s('text', { x: R + 12, y: R + 12, 'text-anchor': 'end', 'font-size': 9, fill: '#374151' }, `n=${azimuths.length} · media ${String(Math.round(mean)).padStart(3, '0')}° · máx ${max}`));
+    svg.append(s('text', { x: R + 12, y: R + 12, 'text-anchor': 'end', 'font-size': 9, fill: '#374151' }, tr('n={0} · media {1}° · máx {2}', azimuths.length, String(Math.round(mean)).padStart(3, '0'), max)));
   }
   svg.append(s('text', { x: 0, y: -R - 6, 'text-anchor': 'middle', 'font-size': 11, 'font-weight': 700, fill: '#111827' }, 'N'));
   if (title) svg.append(s('text', { x: -R - 12, y: -R - 22, 'font-size': 8.5, 'font-weight': 600, fill: '#111827' }, title));

@@ -1,8 +1,8 @@
 {
-  "name": "GeoLibreta — libreta de campo geológica",
-  "short_name": "GeoLibreta",
-  "description": "Paradas, datos estructurales, fotos con sello y muestras, sin conexión.",
-  "lang": "es",
+  "name": "GeoFieldbook — geological field notebook",
+  "short_name": "GeoFieldbook",
+  "description": "Stops, structural data, stamped photos and samples, offline.",
+  "lang": "en",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

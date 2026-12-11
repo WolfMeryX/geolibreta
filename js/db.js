@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 const DB_NAME = 'geolibreta';
 const VERSION = 2;
 let dbPromise = null;
@@ -50,7 +51,7 @@ function open() {
 }
 
 const wrap = r => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
-const done = tx => new Promise((res, rej) => { tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error || new Error('Transacción abortada')); });
+const done = tx => new Promise((res, rej) => { tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); tx.onabort = () => rej(tx.error || new Error(tr('Transacción abortada'))); });
 
 async function os(store, mode = 'readonly') {
   const db = await open();

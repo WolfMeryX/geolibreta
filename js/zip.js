@@ -1,3 +1,4 @@
+import { tr } from './i18n.js';
 // ZIP mínimo: escritura sin compresión (las fotos JPEG ya vienen comprimidas) y lectura con stored/deflate.
 const CRC = (() => {
   const t = new Uint32Array(256);
@@ -56,13 +57,13 @@ export async function readZip(blob) {
   const tail = new DataView(await blob.slice(blob.size - tailLen).arrayBuffer());
   let i = tailLen - 22;
   while (i >= 0 && tail.getUint32(i, true) !== 0x06054b50) i--;
-  if (i < 0) throw new Error('El archivo no es un ZIP válido');
+  if (i < 0) throw new Error(tr('El archivo no es un ZIP válido'));
   let count = tail.getUint16(i + 10, true), cdSize = tail.getUint32(i + 12, true), cdOff = tail.getUint32(i + 16, true);
   // ZIP64 (más de 65 535 archivos o más de 4 GB): los valores reales están en el registro ZIP64.
   if ((count === 0xFFFF || cdOff === 0xFFFFFFFF || cdSize === 0xFFFFFFFF) && i >= 20 && tail.getUint32(i - 20, true) === 0x07064b50) {
     const recOff = Number(tail.getBigUint64(i - 20 + 8, true));
     const z64 = new DataView(await blob.slice(recOff, recOff + 56).arrayBuffer());
-    if (z64.getUint32(0, true) !== 0x06064b50) throw new Error('Registro ZIP64 dañado');
+    if (z64.getUint32(0, true) !== 0x06064b50) throw new Error(tr('Registro ZIP64 dañado'));
     count = Number(z64.getBigUint64(32, true)); cdSize = Number(z64.getBigUint64(40, true)); cdOff = Number(z64.getBigUint64(48, true));
   }
   const cd = new DataView(await blob.slice(cdOff, cdOff + cdSize).arrayBuffer());
@@ -70,7 +71,7 @@ export async function readZip(blob) {
   const entries = new Map();
   let p = 0;
   for (let k = 0; k < count; k++) {
-    if (cd.getUint32(p, true) !== 0x02014b50) throw new Error('Directorio ZIP dañado');
+    if (cd.getUint32(p, true) !== 0x02014b50) throw new Error(tr('Directorio ZIP dañado'));
     const method = cd.getUint16(p + 10, true);
     let csize = cd.getUint32(p + 20, true), usize = cd.getUint32(p + 24, true);
     const nlen = cd.getUint16(p + 28, true), xlen = cd.getUint16(p + 30, true), clen = cd.getUint16(p + 32, true);
@@ -106,7 +107,7 @@ export async function readZip(blob) {
       const out = await new Response(raw.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();
       return new Blob([out], { type });
     }
-    throw new Error('Compresión ZIP no soportada en ' + name);
+    throw new Error(tr('Compresión ZIP no soportada en ') + name);
   }
   return {
     names: [...entries.keys()],

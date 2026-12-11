@@ -1,13 +1,14 @@
 import * as db from './db.js';
 import { statusBarDark, isNative } from './native.js';
+import { tr, trv, LOCALE, isEN } from './i18n.js';
 
 export const S = { project: null, projects: [], settings: null, activeStop: null, cleanup: [], mode: 'full' };
 
 // Modos de trabajo sobre los mismos datos. Se recuerdan por dispositivo (no viajan en los respaldos).
 export const MODES = [
-  { id: 'field', label: 'Terreno', icon: 'bolt', desc: 'Captura rápida en movimiento: parada, medición, foto, muestra, nota, y seguir.' },
-  { id: 'full', label: 'Completo', icon: 'book', desc: 'Toda la libreta, para describir y editar con calma.' },
-  { id: 'lab', label: 'Gabinete', icon: 'flask', desc: 'Laboratorio: análisis, envíos, resultados, tablas, importación y diagramas químicos.' },
+  { id: 'field', label: tr('Terreno'), icon: 'bolt', desc: tr('Captura rápida en movimiento: parada, medición, foto, muestra, nota, y seguir.') },
+  { id: 'full', label: tr('Completo'), icon: 'book', desc: tr('Toda la libreta, para describir y editar con calma.') },
+  { id: 'lab', label: tr('Gabinete'), icon: 'flask', desc: tr('Laboratorio: análisis, envíos, resultados, tablas, importación y diagramas químicos.') },
 ];
 const MODE_KEY = 'geolibreta.mode';
 // La primera vez: teléfono en Terreno, computador en Gabinete, tablet u otros en Completo.
@@ -58,7 +59,7 @@ export const DEFAULT_SAMPLE_TYPES = ['Roca fresca', 'Roca alterada', 'Roca miner
 export const DEFAULT_ANALYSES = ['Corte transparente', 'Corte pulido', 'Geoquímica roca total', 'Ensayo Au / Cu', 'Multielemento ICP', 'DRX', 'SWIR / espectral', 'Geocronología U-Pb', 'Geocronología Ar-Ar', 'Inclusiones fluidas', 'Isótopos', 'Densidad'];
 export const DEFAULT_SETTINGS = {
   planeFormat: 'dd', coordFormat: 'dd', avgMs: 1200, autoCapture: false, vibrate: true,
-  photoMax: 2560, photoQuality: 0.85, stamp: true, theme: 'light', basemap: 'Satélite', net: 'schmidt',
+  photoMax: 2560, photoQuality: 0.85, stamp: true, theme: 'light', basemap: 'sat', net: 'schmidt',
   currentType: 'S0',
   types: DEFAULT_TYPES, sampleTypes: DEFAULT_SAMPLE_TYPES, analyses: DEFAULT_ANALYSES,
 };
@@ -83,10 +84,16 @@ async function loadActiveStop() {
 export function applyTheme() { document.documentElement.dataset.theme = S.settings.theme; statusBarDark(S.settings.theme === 'dark'); }
 export async function saveSettings() { await db.setMeta('settings', S.settings); applyTheme(); emit(); }
 
+// Abreviaturas en inglés de los tipos que vienen con la app (solo si la usuaria no las cambió).
+const ABBR_EN = { VT: ['Vt', 'Vlt'], ZC: ['ZC', 'SZ'], PA: ['PA', 'AP'], BF: ['Bf', 'Fb'], LE: ['Le', 'Ls'], EP: ['Ep', 'FA'] };
+export const typeAbbr = t => (isEN && ABBR_EN[t.id]?.[0] === t.abbr ? ABBR_EN[t.id][1] : t.abbr);
+// Copia para mostrar: nombre y abreviatura en el idioma de la interfaz (lo guardado no cambia).
+const shown = t => ({ ...t, name: trv(t.name), abbr: typeAbbr(t) });
 export function typeById(id) {
-  return S.settings.types.find(t => t.id === id) || { id, name: id || 'Sin tipo', abbr: id || '?', geom: 'plane', color: '#64748b', fields: [] };
+  const t = S.settings.types.find(x => x.id === id);
+  return t ? shown(t) : { id, name: id || tr('Sin tipo'), abbr: id || '?', geom: 'plane', color: '#64748b', fields: [] };
 }
-export const visibleTypes = () => S.settings.types.filter(t => !t.hidden);
+export const visibleTypes = () => S.settings.types.filter(t => !t.hidden).map(shown);
 
 export async function setProject(p) {
   S.project = p;
@@ -101,7 +108,7 @@ export async function setActiveStop(stop) {
 }
 export async function createProject(data) {
   const p = await db.put('projects', {
-    name: 'Proyecto', description: '', stopPrefix: 'P', samplePrefix: 'M',
+    name: tr('Proyecto'), description: '', stopPrefix: 'P', samplePrefix: 'M',
     nextStop: 1, nextSample: 1, nextStructure: 1, utmZone: 'auto', declination: 0, ...data,
   });
   S.projects.push(p);
@@ -138,7 +145,7 @@ export async function projectData(pid = S.project?.id) {
     ['stops', 'structures', 'samples', 'photos'].map(st => db.where(st, 'projectId', pid)));
   stops.sort((a, b) => (a.datetime || 0) - (b.datetime || 0));
   structures.sort((a, b) => (a.num || 0) - (b.num || 0));
-  samples.sort((a, b) => String(a.code).localeCompare(String(b.code), 'es', { numeric: true }));
+  samples.sort((a, b) => String(a.code).localeCompare(String(b.code), LOCALE, { numeric: true }));
   photos.sort((a, b) => (a.takenAt || 0) - (b.takenAt || 0));
   return { stops, structures, samples, photos };
 }
@@ -146,7 +153,7 @@ export async function stopChildren(stopId) {
   const [structures, samples, photos] = await Promise.all([
     db.where('structures', 'stopId', stopId), db.where('samples', 'stopId', stopId), db.where('photos', 'stopId', stopId)]);
   structures.sort((a, b) => (a.num || 0) - (b.num || 0));
-  samples.sort((a, b) => String(a.code).localeCompare(String(b.code), 'es', { numeric: true }));
+  samples.sort((a, b) => String(a.code).localeCompare(String(b.code), LOCALE, { numeric: true }));
   photos.sort((a, b) => (a.takenAt || 0) - (b.takenAt || 0));
   return { structures, samples, photos };
 }

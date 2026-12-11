@@ -5,14 +5,15 @@ import { reading, cameraAzimuth, startOrientation } from './sensors.js';
 import { h, icon, toast, isoLocal, vibrate } from './ui.js';
 import { fmtUTM, fmtLatLon } from './fmt.js';
 import { statusBarDark } from './native.js';
+import { tr } from './i18n.js';
 
 export function stampLines({ fix, time, stopCode, extra, heading }) {
   const L = [[isoLocal(time), S.project?.name, stopCode].filter(Boolean).join('  ·  ')];
-  const az = heading != null ? `  ·  Az. cámara ${String(Math.round(heading)).padStart(3, '0')}°` : '';
+  const az = heading != null ? tr('  ·  Az. cámara {0}°', String(Math.round(heading)).padStart(3, '0')) : '';
   if (fix) {
-    L.push(`UTM ${fmtUTM(fix.lat, fix.lon)}${fix.alt != null ? `  ·  ${Math.round(fix.alt)} m` : ''}  ·  ±${Math.round(fix.acc)} m`);
+    L.push(tr('UTM {0}{1}  ·  ±{2} m', fmtUTM(fix.lat, fix.lon), fix.alt != null ? tr('  ·  {0} m', Math.round(fix.alt)) : '', Math.round(fix.acc)));
     L.push(`${fmtLatLon(fix.lat, fix.lon)} WGS84${az}`);
-  } else L.push('Sin posición GPS' + az);
+  } else L.push(tr('Sin posición GPS') + az);
   if (extra) L.push(extra);
   return L;
 }
@@ -110,7 +111,7 @@ export function pickFiles({ capture = false, multiple = false, accept = 'image/*
 export async function importFromGallery(ctx) {
   const files = await pickFiles({ multiple: true });
   if (!files.length) return 0;
-  toast(`Importando ${files.length} imagen(es)…`);
+  toast(tr('Importando {0} imagen(es)…', files.length));
   let n = 0;
   for (const f of files) {
     try {
@@ -118,9 +119,9 @@ export async function importFromGallery(ctx) {
       const rec = await savePhoto(img, { time: f.lastModified || Date.now(), fix: null, heading: null, source: 'galeria' }, ctx, false);
       n++;
       ctx.onSaved && ctx.onSaved(rec);
-    } catch (e) { console.error(e); toast('No se pudo leer ' + f.name); }
+    } catch (e) { console.error(e); toast(tr('No se pudo leer ') + f.name); }
   }
-  toast(`${n} imagen(es) agregadas`);
+  toast(tr('{0} imagen(es) agregadas', n));
   return n;
 }
 
@@ -131,7 +132,7 @@ async function systemCamera(ctx) {
     const img = await processImage(f, S.settings.stamp ? stampLines({ ...meta, stopCode: ctx.stopCode, extra: ctx.extra }) : null);
     const rec = await savePhoto(img, { ...meta, source: 'camara-sistema' }, ctx, !!S.settings.stamp);
     ctx.onSaved && ctx.onSaved(rec);
-    toast('Foto guardada');
+    toast(tr('Foto guardada'));
   }
 }
 
@@ -144,14 +145,14 @@ export async function openCamera(ctx) {
   const info = h('div', { class: 'cam-info' });
   const counter = h('span', { class: 'cam-count' });
   const flash = h('div', { class: 'cam-flash' });
-  const shutter = h('button', { class: 'cam-shutter', 'aria-label': 'Tomar foto' });
+  const shutter = h('button', { class: 'cam-shutter', 'aria-label': tr('Tomar foto') });
   const ov = h('div', { class: 'cam' }, video, flash,
-    h('div', { class: 'cam-top' }, h('span', { class: 'cam-title' }, ctx.title || 'Foto'), counter),
+    h('div', { class: 'cam-top' }, h('span', { class: 'cam-title' }, ctx.title || tr('Foto')), counter),
     info,
     h('div', { class: 'cam-bar' },
-      h('button', { class: 'cam-btn', 'aria-label': 'Cerrar cámara', onclick: close }, icon('check', 28)),
+      h('button', { class: 'cam-btn', 'aria-label': tr('Cerrar cámara'), onclick: close }, icon('check', 28)),
       shutter,
-      h('button', { class: 'cam-btn', title: 'Usar la cámara del sistema', 'aria-label': 'Cámara del sistema', onclick: () => { close(); systemCamera(ctx); } }, icon('camera', 26))));
+      h('button', { class: 'cam-btn', title: tr('Usar la cámara del sistema'), 'aria-label': tr('Cámara del sistema'), onclick: () => { close(); systemCamera(ctx); } }, icon('camera', 26))));
   document.body.append(ov);
   statusBarDark(true);
   const tick = setInterval(updateInfo, 500);
@@ -162,7 +163,7 @@ export async function openCamera(ctx) {
     stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 4032 }, height: { ideal: 3024 } } });
   } catch (e) {
     close();
-    toast('No se pudo abrir la cámara integrada; usando la del sistema');
+    toast(tr('No se pudo abrir la cámara integrada; usando la del sistema'));
     return systemCamera(ctx);
   }
   if (closed) { stream.getTracks().forEach(t => t.stop()); return; }
@@ -199,7 +200,7 @@ export async function openCamera(ctx) {
       ctx.onSaved && ctx.onSaved(rec);
     } catch (e) {
       console.error(e);
-      toast('Error al guardar la foto');
+      toast(tr('Error al guardar la foto'));
     } finally {
       busy = false;
       shutter.classList.remove('busy');

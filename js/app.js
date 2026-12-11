@@ -1,5 +1,6 @@
 import { S, loadState, loadMode, setMode, MODES, modeInfo } from './state.js';
 import { h, icon, revokeURLs, sheet, toast, go, segmented } from './ui.js';
+import { utmOf, fmtDMS } from './fmt.js';
 import { startGPS, onGPS, gps } from './gps.js';
 import { viewNotebook } from './views/notebook.js';
 import { viewNewStop, viewStop } from './views/stop.js';
@@ -13,6 +14,7 @@ import { viewSettings, viewMore } from './views/settings.js';
 import { viewBackups } from './views/backups.js';
 import { initBackups } from './backup.js';
 import { isNative } from './native.js';
+import { tr, APP_NAME, LANG, LOCALE } from './i18n.js';
 
 const ROUTES = [
   [/^#\/$/, viewNotebook],
@@ -34,22 +36,22 @@ const NO_PROJECT_OK = ['#/settings', '#/io', '#/more', '#/backups'];
 
 // `modes`: en qué modos aparece en la navegación (sin `modes`, en todos). Las rutas siguen abiertas en cualquier modo.
 const NAV = [
-  { hash: '#/', match: ['#/', '#/stop', '#/structure', '#/sample', '#/photo'], label: 'Libreta', icon: 'book', fieldLabel: 'Terreno', fieldIcon: 'bolt' },
-  { hash: '#/map', label: 'Mapa', icon: 'map' },
-  { hash: '#/measure', label: 'Medir', icon: 'compass', primary: true },
-  { hash: '#/analysis', label: 'Análisis', icon: 'stereo', modes: ['full', 'lab'] },
-  { hash: '#/data', label: 'Datos', icon: 'table', desktop: true, modes: ['lab'] },
-  { hash: '#/io', label: 'Exportar', icon: 'download', desktop: true },
-  { hash: '#/backups', label: 'Respaldos', icon: 'shield', desktop: true },
-  { hash: '#/settings', label: 'Ajustes', icon: 'settings', desktop: true },
-  { hash: '#/more', match: ['#/more', '#/data', '#/io', '#/settings', '#/backups'], label: 'Más', icon: 'more', mobile: true },
+  { hash: '#/', match: ['#/', '#/stop', '#/structure', '#/sample', '#/photo'], label: tr('Libreta'), icon: 'book', fieldLabel: tr('Terreno'), fieldIcon: 'bolt' },
+  { hash: '#/map', label: tr('Mapa'), icon: 'map' },
+  { hash: '#/measure', label: tr('Medir'), icon: 'compass', primary: true },
+  { hash: '#/analysis', label: tr('Análisis'), icon: 'stereo', modes: ['full', 'lab'] },
+  { hash: '#/data', label: tr('Datos'), icon: 'table', desktop: true, modes: ['lab'] },
+  { hash: '#/io', label: tr('Exportar'), icon: 'download', desktop: true },
+  { hash: '#/backups', label: tr('Respaldos'), icon: 'shield', desktop: true },
+  { hash: '#/settings', label: tr('Ajustes'), icon: 'settings', desktop: true },
+  { hash: '#/more', match: ['#/more', '#/data', '#/io', '#/settings', '#/backups'], label: tr('Más'), icon: 'more', mobile: true },
 ];
 const navFor = () => NAV.filter(n => !n.modes || n.modes.includes(S.mode));
 
 function buildNav() {
   const field = S.mode === 'field';
   document.getElementById('nav').replaceChildren(
-    h('a', { class: 'brand', href: '#/' }, h('img', { src: 'icons/icon.svg', alt: '', width: 28, height: 28 }), h('span', null, 'GeoLibreta')),
+    h('a', { class: 'brand', href: '#/' }, h('img', { src: 'icons/icon.svg', alt: '', width: 28, height: 28 }), h('span', null, APP_NAME)),
     ...navFor().map(n => h('a', {
       href: n.hash, dataset: { hash: n.hash },
       class: 'nav-item' + (n.primary ? ' primary' : '') + (n.desktop ? ' desktop-only' : '') + (n.mobile ? ' mobile-only' : ''),
@@ -65,18 +67,53 @@ function updateNav(path) {
   }
 }
 
-const gpsChip = h('span', { class: 'gps-chip' });
+const gpsChip = h('button', { class: 'gps-chip', type: 'button', onclick: () => positionSheet() });
 function drawGps() {
   const f = gps.fix && Date.now() - gps.fix.time < 60000 ? gps.fix : null;
   const q = !f ? 'off' : f.acc <= 8 ? 'ok' : f.acc <= 25 ? 'mid' : 'bad';
   gpsChip.className = 'gps-chip ' + q;
-  gpsChip.title = f ? `GPS ±${Math.round(f.acc)} m` : (gps.error || 'Buscando GPS…');
+  gpsChip.title = f ? `GPS ±${Math.round(f.acc)} m` : (gps.error || tr('Buscando GPS…'));
   gpsChip.replaceChildren(h('i'), f ? `±${Math.round(f.acc)} m` : 'GPS');
+}
+// Posición actual en grande, en vivo: lat/lon en grados-minutos-segundos y decimales, y UTM.
+function positionSheet() {
+  const body = h('div', { class: 'pos-panel' });
+  let text = '';
+  // Portapapeles moderno; si el navegador o el WebView de Android no lo permite, el método clásico.
+  const copy = async () => {
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch {
+      const ta = h('textarea', { readonly: true, style: 'position:fixed;top:0;left:0;opacity:0' });
+      ta.value = text;
+      document.body.append(ta);
+      ta.select();
+      try { ok = document.execCommand('copy'); } catch { ok = false; }
+      ta.remove();
+    }
+    toast(ok ? tr('Coordenadas copiadas') : tr('No se pudo copiar'));
+  };
+  const draw = () => {
+    const f = gps.fix && Date.now() - gps.fix.time < 60000 ? gps.fix : null;
+    if (!f) { body.replaceChildren(h('p', { class: 'muted' }, gps.error || tr('Esperando señal GPS…'))); return; }
+    const u = utmOf(f.lat, f.lon), zone = `${u.zone}${u.south ? 'S' : 'N'}`;
+    const lat = fmtDMS(f.lat, 'N', 'S'), lon = fmtDMS(f.lon, 'E', 'W'), dd = `${f.lat.toFixed(6)}, ${f.lon.toFixed(6)}`;
+    const E = `${Math.round(u.E)} E`, N = `${Math.round(u.N)} N`;
+    text = `${lat}, ${lon}\n${dd}\nUTM ${zone} ${E} ${N}\nWGS84`;
+    body.replaceChildren(
+      h('div', { class: 'pos-box' }, h('small', null, tr('Posición: Lat/Lon (WGS84)')), h('b', null, lat), h('b', null, lon), h('span', { class: 'pos-dd' }, dd)),
+      h('div', { class: 'pos-box' }, h('small', null, tr('Posición: UTM (WGS84)')), h('b', null, zone), h('b', null, E), h('b', null, N)),
+      h('p', { class: 'muted small' }, [tr('Precisión ±{0} m', Math.round(f.acc)), f.alt != null && tr('Altitud {0} m', Math.round(f.alt)), new Date(f.time).toLocaleTimeString(LOCALE)].filter(Boolean).join('  ·  ')),
+      h('div', { class: 'btn-row' }, h('button', { class: 'btn sm', type: 'button', onclick: copy }, icon('copy', 16), tr('Copiar coordenadas'))),
+      S.settings.coordFormat !== 'dms' && h('p', { class: 'muted small' }, tr('Para ver grados, minutos y segundos también en paradas y fotos: Más › Ajustes › Fotos y coordenadas › Formato lat/lon.')));
+  };
+  const off = onGPS(draw);
+  sheet(tr('Posición GPS'), body, { onClose: off });
+  draw();
 }
 // Interruptor de modo: en el computador, los tres botones a la vista; en el teléfono, un botón que abre la lista.
 function modeSheet() {
-  sheet('Modo de trabajo', api => h('div', { class: 'list mode-list' },
-    h('p', { class: 'muted small' }, 'Los tres modos usan el mismo proyecto y los mismos datos; solo cambia lo que se muestra.'),
+  sheet(tr('Modo de trabajo'), api => h('div', { class: 'list mode-list' },
+    h('p', { class: 'muted small' }, tr('Los tres modos usan el mismo proyecto y los mismos datos; solo cambia lo que se muestra.')),
     MODES.map(m => h('button', { class: 'row big mode-row m-' + m.id + (m.id === S.mode ? ' on' : ''), onclick: () => { api.close(); changeMode(m.id); } },
       h('span', { class: 'row-icon' }, icon(m.icon)),
       h('span', { class: 'row-main' }, h('b', null, m.label), h('small', { class: 'muted' }, m.desc)),
@@ -85,12 +122,12 @@ function modeSheet() {
 function changeMode(m) {
   if (m === S.mode) return;
   setMode(m);
-  toast('Modo ' + modeInfo().label);
+  toast(tr('Modo {0}', modeInfo().label));
 }
 function modeSwitch() {
   const info = modeInfo();
   return [
-    h('button', { class: 'tb-mode mobile-only m-' + S.mode, onclick: modeSheet, title: 'Cambiar modo de trabajo' }, icon(info.icon, 16), h('span', null, info.label)),
+    h('button', { class: 'tb-mode mobile-only m-' + S.mode, onclick: modeSheet, title: tr('Cambiar modo de trabajo') }, icon(info.icon, 16), h('span', null, info.label)),
     h('div', { class: 'tb-modes desktop-only' }, segmented(MODES.map(m => ({ value: m.id, label: m.label })), S.mode, changeMode)),
   ];
 }
@@ -98,10 +135,10 @@ function updateTopbar() {
   const tb = document.getElementById('topbar');
   const st = S.activeStop;
   tb.replaceChildren(
-    h('a', { class: 'tb-project', href: '#/settings', title: 'Proyecto (cambiar en Ajustes)' }, icon('folder', 18), h('span', { class: 'ellipsis' }, S.project ? S.project.name : 'GeoLibreta')),
+    h('a', { class: 'tb-project', href: '#/settings', title: tr('Proyecto (cambiar en Ajustes)') }, icon('folder', 18), h('span', { class: 'ellipsis' }, S.project ? S.project.name : APP_NAME)),
     ...(S.project ? modeSwitch() : []),
     h('div', { class: 'tb-right' },
-      S.project && h('a', { class: 'tb-stop' + (st ? '' : ' none'), href: st ? '#/stop/' + st.id : '#/stop/new', title: 'Parada activa' }, icon('pin', 16), st ? st.code : 'Sin parada'),
+      S.project && h('a', { class: 'tb-stop' + (st ? '' : ' none'), href: st ? '#/stop/' + st.id : '#/stop/new', title: tr('Parada activa') }, icon('pin', 16), st ? st.code : tr('Sin parada')),
       gpsChip));
   drawGps();
 }
@@ -138,7 +175,7 @@ async function render() {
     if (el && el._mount) el._mount();
   } catch (e) {
     console.error(e);
-    if (my === token) view.replaceChildren(h('div', { class: 'page' }, h('h2', null, 'Ocurrió un error'), h('pre', { class: 'err' }, String(e?.stack || e)), h('a', { class: 'btn', href: '#/' }, 'Volver a la libreta')));
+    if (my === token) view.replaceChildren(h('div', { class: 'page' }, h('h2', null, tr('Ocurrió un error')), h('pre', { class: 'err' }, String(e?.stack || e)), h('a', { class: 'btn', href: '#/' }, tr('Volver a la libreta'))));
   }
 }
 
@@ -165,10 +202,13 @@ function watchKeyboard() {
 }
 
 async function boot() {
+  document.documentElement.lang = LANG;
+  document.title = APP_NAME;
+  document.getElementById('nav')?.setAttribute('aria-label', tr('Navegación principal'));
   try {
     await loadState();
   } catch (e) {
-    document.getElementById('view').replaceChildren(h('div', { class: 'page' }, h('h2', null, 'No se pudo abrir la base de datos'), h('p', null, 'Revisa que el navegador permita almacenamiento local (no uses modo incógnito).'), h('pre', { class: 'err' }, String(e))));
+    document.getElementById('view').replaceChildren(h('div', { class: 'page' }, h('h2', null, tr('No se pudo abrir la base de datos')), h('p', null, tr('Revisa que el navegador permita almacenamiento local (no uses modo incógnito).')), h('pre', { class: 'err' }, String(e))));
     return;
   }
   if (isNative) document.documentElement.classList.add('native');

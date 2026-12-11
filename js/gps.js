@@ -1,10 +1,11 @@
+import { tr } from './i18n.js';
 export const gps = { fix: null, error: null, on: false };
 const subs = new Set();
 let wid = null;
 
 export function startGPS() {
   if (wid !== null) return;
-  if (!('geolocation' in navigator)) { gps.error = 'GPS no disponible en este navegador'; emit(); return; }
+  if (!('geolocation' in navigator)) { gps.error = tr('GPS no disponible en este navegador'); emit(); return; }
   gps.on = true;
   wid = navigator.geolocation.watchPosition(pos => {
     const c = pos.coords;
@@ -13,7 +14,7 @@ export function startGPS() {
     emit();
   }, err => {
     // Tras un error de tiempo, watchPosition sigue buscando: el mensaje no debe sugerir que se rindió.
-    gps.error = err.code === 1 ? 'Permiso de ubicación denegado' : 'Buscando satélites… Al aire libre y sin datos móviles, la primera posición puede tardar unos minutos.';
+    gps.error = err.code === 1 ? tr('Permiso de ubicación denegado') : tr('Buscando satélites… Al aire libre y sin datos móviles, la primera posición puede tardar unos minutos.');
     emit();
   }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 60000 });
 }
